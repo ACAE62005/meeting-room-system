@@ -1,0 +1,16 @@
+# node
+node_modules/
+
+# build
+dist/
+target/
+
+# logs
+*.log
+
+# system
+.DS_Store
+Thumbs.db
+
+# env
+.env
