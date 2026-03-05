@@ -6,6 +6,7 @@ import com.example.meetingroom.entity.User;
 import com.example.meetingroom.mapper.UserMapper;
 import com.example.meetingroom.service.UserService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -15,6 +16,7 @@ import java.time.LocalDateTime;
 public class UserServiceImpl implements UserService {
 
     private final UserMapper userMapper;
+    private final BCryptPasswordEncoder passwordEncoder;
 
     @Override
     public User login(UserLoginDTO command) {
@@ -22,7 +24,7 @@ public class UserServiceImpl implements UserService {
         if (user == null) {
             return null;
         }
-        return command.getPassword().equals(user.getPassword()) ? user : null;
+        return passwordEncoder.matches(command.getPassword(), user.getPassword()) ? user : null;
     }
 
     @Override
@@ -33,7 +35,7 @@ public class UserServiceImpl implements UserService {
 
         User user = new User();
         user.setUsername(command.getUsername());
-        user.setPassword(command.getPassword());
+        user.setPassword(passwordEncoder.encode(command.getPassword()));
         user.setRole("USER");
         user.setCreateTime(LocalDateTime.now());
         return userMapper.insert(user) > 0;
