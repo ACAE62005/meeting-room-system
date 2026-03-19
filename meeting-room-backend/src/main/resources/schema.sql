@@ -58,9 +58,9 @@ CREATE TABLE IF NOT EXISTS `reservation` (
   `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `status` ENUM('PENDING','CONFIRMED','CANCELLED') NOT NULL DEFAULT 'PENDING',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_reservation_time_slot` (`time_slot_id`),
   KEY `idx_reservation_user_id` (`user_id`),
   KEY `idx_reservation_room_id` (`room_id`),
+  KEY `idx_reservation_time_slot` (`time_slot_id`),
   KEY `idx_reservation_status` (`status`),
   CONSTRAINT `fk_reservation_user`
     FOREIGN KEY (`user_id`) REFERENCES `user` (`id`)

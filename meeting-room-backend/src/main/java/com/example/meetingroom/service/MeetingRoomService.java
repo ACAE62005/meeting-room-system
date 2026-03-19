@@ -1,5 +1,6 @@
 package com.example.meetingroom.service;
 
+import com.example.meetingroom.dto.RoomRecommendationDTO;
 import com.example.meetingroom.dto.RoomSearchDTO;
 import com.example.meetingroom.entity.MeetingRoom;
 
@@ -11,5 +12,5 @@ public interface MeetingRoomService {
 
     List<MeetingRoom> listAvailableRooms(Integer requiredCapacity);
 
-    List<MeetingRoom> recommendRooms(RoomSearchDTO query);
+    List<RoomRecommendationDTO> recommendRooms(RoomSearchDTO query);
 }

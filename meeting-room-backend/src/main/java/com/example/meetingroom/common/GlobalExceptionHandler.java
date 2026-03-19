@@ -1,6 +1,7 @@
 package com.example.meetingroom.common;
 
 import jakarta.validation.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -27,8 +28,23 @@ public class GlobalExceptionHandler {
         return ApiResponse.fail(400, ex.getMessage());
     }
 
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ApiResponse<Object> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
+        return ApiResponse.fail(400, "当前时段已被预约，请刷新后重新选择");
+    }
+
     @ExceptionHandler(Exception.class)
     public ApiResponse<Object> handleException(Exception ex) {
-        return ApiResponse.fail(500, ex.getMessage());
+        Throwable root = ex;
+        while (root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+
+        String message = root.getMessage();
+        if (message == null || message.isBlank()) {
+            message = ex.getClass().getSimpleName();
+        }
+
+        return ApiResponse.fail(500, message);
     }
 }

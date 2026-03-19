@@ -24,7 +24,20 @@ public class AuthService {
 
     public Map<String, Object> login(LoginRequestDTO request) {
         User user = userMapper.findByUsername(request.getUsername());
-        if (user == null || !passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+        if (user == null) {
+            throw new AuthException(401, "invalid username or password");
+        }
+
+        boolean matched = false;
+        if (user.getPassword() != null && user.getPassword().startsWith("$2")) {
+            matched = passwordEncoder.matches(request.getPassword(), user.getPassword());
+        } else if (user.getPassword() != null && user.getPassword().equals(request.getPassword())) {
+            matched = true;
+            user.setPassword(passwordEncoder.encode(request.getPassword()));
+            userMapper.updateById(user);
+        }
+
+        if (!matched) {
             throw new AuthException(401, "invalid username or password");
         }
 

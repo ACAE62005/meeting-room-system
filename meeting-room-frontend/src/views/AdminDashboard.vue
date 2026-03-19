@@ -4,15 +4,18 @@
       <app-header />
     </template>
 
+    <section class="admin-intro">
+      <h2 class="section-heading">管理后台</h2>
+      <p class="section-subheading">统一维护会议室、设备、预约和用户数据。</p>
+    </section>
+
     <el-card shadow="never" class="dashboard-card">
       <el-container class="admin-layout">
         <el-aside width="220px" class="admin-aside">
-          <div class="menu-title">Admin Dashboard</div>
+          <div class="menu-title">管理后台</div>
           <el-menu :default-active="activeMenu" router>
-            <el-menu-item index="/admin/rooms">Room Management</el-menu-item>
-            <el-menu-item index="/admin/equipments">Equipment Management</el-menu-item>
-            <el-menu-item index="/admin/reservations">Reservation Management</el-menu-item>
-            <el-menu-item index="/admin/users">User Management</el-menu-item>
+            <el-menu-item index="/admin/rooms">会议室管理</el-menu-item>
+            <el-menu-item index="/admin/equipments">设备管理</el-menu-item>
           </el-menu>
         </el-aside>
 
@@ -36,12 +39,6 @@ const activeMenu = computed(() => {
   if (route.path.startsWith('/admin/equipments')) {
     return '/admin/equipments'
   }
-  if (route.path.startsWith('/admin/reservations')) {
-    return '/admin/reservations'
-  }
-  if (route.path.startsWith('/admin/users')) {
-    return '/admin/users'
-  }
   return '/admin/rooms'
 })
 </script>
@@ -49,6 +46,14 @@ const activeMenu = computed(() => {
 <style scoped>
 .dashboard-card {
   padding: 0;
+}
+
+.admin-intro {
+  margin-bottom: 14px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  border: 1px solid rgba(37, 93, 147, 0.15);
+  background: rgba(255, 255, 255, 0.72);
 }
 
 .admin-layout {

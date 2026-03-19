@@ -1,0 +1,62 @@
+:root {
+  --bg-base: #eef4fb;
+  --bg-card: rgba(255, 255, 255, 0.88);
+  --line-soft: rgba(30, 64, 112, 0.12);
+  --text-main: #24364b;
+  --text-sub: #5f748b;
+  --primary: #2f7ed8;
+  --primary-deep: #2068b9;
+  --shadow-soft: 0 10px 30px rgba(33, 76, 127, 0.12);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  color: var(--text-main);
+  font-family: "Trebuchet MS", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  background:
+    radial-gradient(circle at 10% -20%, rgba(129, 199, 255, 0.35), transparent 42%),
+    radial-gradient(circle at 100% 110%, rgba(255, 183, 129, 0.33), transparent 35%),
+    linear-gradient(180deg, #f7fbff 0%, var(--bg-base) 100%);
+}
+
+.el-card {
+  border-radius: 16px;
+  border: 1px solid var(--line-soft);
+  background: var(--bg-card);
+  box-shadow: var(--shadow-soft);
+}
+
+.el-button--primary {
+  --el-button-bg-color: var(--primary);
+  --el-button-border-color: var(--primary);
+  --el-button-hover-bg-color: var(--primary-deep);
+  --el-button-hover-border-color: var(--primary-deep);
+}
+
+.section-heading {
+  margin: 0 0 12px;
+  font-size: 24px;
+  line-height: 1.2;
+  letter-spacing: 0.2px;
+}
+
+.section-subheading {
+  margin: 0;
+  color: var(--text-sub);
+}
+
+@media (max-width: 768px) {
+  .section-heading {
+    font-size: 21px;
+  }
+}

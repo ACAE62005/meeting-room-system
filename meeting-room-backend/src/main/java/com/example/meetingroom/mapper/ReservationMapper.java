@@ -14,6 +14,9 @@ public interface ReservationMapper extends BaseMapper<Reservation> {
     @Select("SELECT * FROM reservation WHERE user_id = #{userId} ORDER BY create_time DESC")
     List<Reservation> findByUserId(@Param("userId") Long userId);
 
+    @Select("SELECT * FROM reservation WHERE time_slot_id = #{timeSlotId} LIMIT 1")
+    Reservation findByTimeSlotId(@Param("timeSlotId") Long timeSlotId);
+
     @Select("SELECT COUNT(1) > 0 FROM reservation WHERE time_slot_id = #{timeSlotId} AND status <> 'CANCELLED'")
     Boolean existsByTimeSlotId(@Param("timeSlotId") Long timeSlotId);
 }

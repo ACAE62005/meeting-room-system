@@ -3,32 +3,32 @@
     <el-card shadow="never">
       <template #header>
         <div class="toolbar">
-          <span class="title">Equipment Management</span>
-          <el-button type="primary" @click="openCreateDialog">Create Equipment</el-button>
+          <span class="title">设备管理</span>
+          <el-button type="primary" @click="openCreateDialog">新增设备</el-button>
         </div>
       </template>
 
       <el-form :inline="true" :model="query" class="query-form">
-        <el-form-item label="Room ID">
-          <el-input-number v-model="query.roomId" :min="1" :controls="false" placeholder="Room ID" />
+        <el-form-item label="会议室 ID">
+          <el-input-number v-model="query.roomId" :min="1" :controls="false" placeholder="会议室 ID" />
         </el-form-item>
-        <el-form-item label="Keyword">
-          <el-input v-model="query.keyword" placeholder="Equipment name" clearable />
+        <el-form-item label="关键词">
+          <el-input v-model="query.keyword" placeholder="设备名称" clearable />
         </el-form-item>
         <el-form-item>
-          <el-button type="primary" :loading="loading" @click="handleSearch">Search</el-button>
-          <el-button @click="resetQuery">Reset</el-button>
+          <el-button type="primary" :loading="loading" @click="handleSearch">搜索</el-button>
+          <el-button @click="resetQuery">重置</el-button>
         </el-form-item>
       </el-form>
 
       <el-table v-loading="loading" :data="tableData" border>
         <el-table-column prop="id" label="ID" width="90" />
-        <el-table-column prop="roomId" label="Room ID" width="110" />
-        <el-table-column prop="equipmentName" label="Equipment Name" min-width="220" />
-        <el-table-column label="Actions" width="180" fixed="right">
+        <el-table-column prop="roomId" label="会议室 ID" width="110" />
+        <el-table-column prop="equipmentName" label="设备名称" min-width="220" />
+        <el-table-column label="操作" width="180" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openEditDialog(row)">Edit</el-button>
-            <el-button link type="danger" @click="handleDelete(row)">Delete</el-button>
+            <el-button link type="primary" @click="openEditDialog(row)">编辑</el-button>
+            <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -49,17 +49,17 @@
 
     <el-dialog v-model="dialog.visible" :title="dialog.title" width="500px" @closed="resetForm">
       <el-form ref="formRef" :model="form" :rules="rules" label-width="110px">
-        <el-form-item label="Room ID" prop="roomId">
+        <el-form-item label="会议室 ID" prop="roomId">
           <el-input-number v-model="form.roomId" :min="1" />
         </el-form-item>
-        <el-form-item label="Name" prop="equipmentName">
-          <el-input v-model="form.equipmentName" placeholder="Equipment name" />
+        <el-form-item label="设备名称" prop="equipmentName">
+          <el-input v-model="form.equipmentName" placeholder="请输入设备名称" />
         </el-form-item>
       </el-form>
 
       <template #footer>
-        <el-button @click="dialog.visible = false">Cancel</el-button>
-        <el-button type="primary" :loading="dialog.submitting" @click="submitForm">Confirm</el-button>
+        <el-button @click="dialog.visible = false">取消</el-button>
+        <el-button type="primary" :loading="dialog.submitting" @click="submitForm">确认</el-button>
       </template>
     </el-dialog>
   </div>
@@ -92,7 +92,7 @@ const pagination = reactive({
 
 const dialog = reactive({
   visible: false,
-  title: 'Create Equipment',
+  title: '新增设备',
   editingId: null,
   submitting: false
 })
@@ -103,8 +103,8 @@ const form = reactive({
 })
 
 const rules = {
-  roomId: [{ required: true, message: 'Please input room ID', trigger: 'change' }],
-  equipmentName: [{ required: true, message: 'Please input equipment name', trigger: 'blur' }]
+  roomId: [{ required: true, message: '请输入会议室 ID', trigger: 'change' }],
+  equipmentName: [{ required: true, message: '请输入设备名称', trigger: 'blur' }]
 }
 
 const normalizePage = (data) => {
@@ -127,7 +127,7 @@ const loadTable = async () => {
     })
 
     if (res.code !== 200) {
-      ElMessage.error(res.message || 'Failed to load equipments')
+      ElMessage.error(res.message || '设备列表加载失败')
       return
     }
 
@@ -163,13 +163,13 @@ const handleSizeChange = (size) => {
 }
 
 const openCreateDialog = () => {
-  dialog.title = 'Create Equipment'
+  dialog.title = '新增设备'
   dialog.editingId = null
   dialog.visible = true
 }
 
 const openEditDialog = (row) => {
-  dialog.title = 'Edit Equipment'
+  dialog.title = '编辑设备'
   dialog.editingId = row.id
   form.roomId = row.roomId
   form.equipmentName = row.equipmentName
@@ -199,11 +199,11 @@ const submitForm = async () => {
       : await createAdminEquipment(payload)
 
     if (res.code !== 200) {
-      ElMessage.error(res.message || 'Operation failed')
+      ElMessage.error(res.message || '操作失败')
       return
     }
 
-    ElMessage.success(dialog.editingId ? 'Equipment updated' : 'Equipment created')
+    ElMessage.success(dialog.editingId ? '设备更新成功' : '设备创建成功')
     dialog.visible = false
     await loadTable()
   } finally {
@@ -213,19 +213,19 @@ const submitForm = async () => {
 
 const handleDelete = async (row) => {
   const confirmed = await ElMessageBox.confirm(
-    `Delete equipment "${row.equipmentName}"?`,
-    'Delete Confirmation',
+    `确定删除设备“${row.equipmentName}”吗？`,
+    '删除确认',
     { type: 'warning' }
   ).catch(() => false)
   if (!confirmed) return
 
   const res = await deleteAdminEquipment(row.id)
   if (res.code !== 200) {
-    ElMessage.error(res.message || 'Delete failed')
+    ElMessage.error(res.message || '删除失败')
     return
   }
 
-  ElMessage.success('Equipment deleted')
+  ElMessage.success('设备删除成功')
   if (tableData.value.length === 1 && pagination.current > 1) {
     pagination.current -= 1
   }

@@ -4,19 +4,27 @@
       <app-header />
     </template>
 
-    <el-space direction="vertical" fill :size="16" style="width: 100%">
+    <section class="detail-intro">
+      <h2 class="section-heading">会议室详情</h2>
+      <p class="section-subheading">
+        {{ room?.name ? `当前查看：${room.name}` : '查看会议室信息与可预约时间段' }}
+      </p>
+    </section>
+
+    <el-space direction="vertical" fill :size="14" style="width: 100%">
       <el-card v-loading="detailLoading" shadow="never">
         <template #header>
-          <div class="card-title">Meeting Room Detail</div>
+          <div class="card-title">基本信息</div>
         </template>
+
         <el-descriptions v-if="room" :column="2" border>
           <el-descriptions-item label="ID">{{ room.id }}</el-descriptions-item>
-          <el-descriptions-item label="Name">{{ room.name }}</el-descriptions-item>
-          <el-descriptions-item label="Capacity">{{ room.capacity }}</el-descriptions-item>
-          <el-descriptions-item label="Location">{{ room.location }}</el-descriptions-item>
-          <el-descriptions-item label="Status">
+          <el-descriptions-item label="名称">{{ room.name }}</el-descriptions-item>
+          <el-descriptions-item label="容量">{{ room.capacity }}</el-descriptions-item>
+          <el-descriptions-item label="位置">{{ room.location }}</el-descriptions-item>
+          <el-descriptions-item label="状态">
             <el-tag :type="room.status === 'AVAILABLE' ? 'success' : 'info'">
-              {{ room.status }}
+              {{ room.status === 'AVAILABLE' ? '可用' : room.status === 'UNAVAILABLE' ? '不可用' : '维护中' }}
             </el-tag>
           </el-descriptions-item>
         </el-descriptions>
@@ -24,41 +32,42 @@
 
       <el-card shadow="never">
         <template #header>
-          <div class="card-title">Available Time Slots</div>
+          <div class="card-title">可用时间段</div>
         </template>
 
-        <el-form :inline="true">
-          <el-form-item label="Start Time">
+        <el-form :inline="true" class="slot-filter">
+          <el-form-item label="开始时间">
             <el-date-picker
               v-model="startTime"
               type="datetime"
-              placeholder="Select start time"
+              placeholder="选择开始时间"
               value-format="YYYY-MM-DDTHH:mm:ss"
             />
           </el-form-item>
-          <el-form-item label="End Time">
+          <el-form-item label="结束时间">
             <el-date-picker
               v-model="endTime"
               type="datetime"
-              placeholder="Select end time"
+              placeholder="选择结束时间"
               value-format="YYYY-MM-DDTHH:mm:ss"
             />
           </el-form-item>
           <el-form-item>
-            <el-button type="primary" :loading="slotLoading" @click="loadSlots">Search Slots</el-button>
+            <el-space>
+              <el-button type="primary" :loading="slotLoading" @click="loadSlots">搜索时段</el-button>
+              <el-button @click="goReserve()">去预约页</el-button>
+            </el-space>
           </el-form-item>
         </el-form>
 
         <el-table v-loading="slotLoading" :data="slots" border>
-          <el-table-column prop="id" label="Slot ID" width="100" />
-          <el-table-column prop="startTime" label="Start Time" min-width="220" />
-          <el-table-column prop="endTime" label="End Time" min-width="220" />
-          <el-table-column prop="status" label="Status" width="120" />
-          <el-table-column label="Actions" width="120">
+          <el-table-column prop="id" label="时段ID" width="100" />
+          <el-table-column prop="startTime" label="开始时间" min-width="220" />
+          <el-table-column prop="endTime" label="结束时间" min-width="220" />
+          <el-table-column prop="status" label="状态" width="120" />
+          <el-table-column label="操作" width="120">
             <template #default="{ row }">
-              <el-button link type="primary" @click="goReserve(row.id)">
-                Reserve
-              </el-button>
+              <el-button link type="primary" @click="goReserve(row.id)">预约</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -92,7 +101,7 @@ const loadDetail = async () => {
     const res = await getRoomDetail(roomId)
     room.value = res.data || null
   } catch (error) {
-    ElMessage.error('Failed to load room detail')
+    ElMessage.error('会议室详情加载失败')
   } finally {
     detailLoading.value = false
   }
@@ -100,7 +109,7 @@ const loadDetail = async () => {
 
 const loadSlots = async () => {
   if (startTime.value && endTime.value && endTime.value <= startTime.value) {
-    ElMessage.warning('End time must be later than start time')
+    ElMessage.warning('结束时间必须晚于开始时间')
     return
   }
 
@@ -112,14 +121,16 @@ const loadSlots = async () => {
     const res = await getTimeSlots(roomId, params)
     slots.value = res.data || []
   } catch (error) {
-    ElMessage.error('Failed to load available slots')
+    ElMessage.error('可用时段加载失败')
   } finally {
     slotLoading.value = false
   }
 }
 
 const goReserve = (timeSlotId) => {
-  router.push({ path: '/reservation', query: { roomId, timeSlotId } })
+  const query = { roomId }
+  if (timeSlotId) query.timeSlotId = timeSlotId
+  router.push({ path: '/reservation', query })
 }
 
 onMounted(async () => {
@@ -129,8 +140,20 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.detail-intro {
+  margin-bottom: 14px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  border: 1px solid rgba(37, 93, 147, 0.15);
+  background: rgba(255, 255, 255, 0.72);
+}
+
 .card-title {
   font-size: 16px;
   font-weight: 600;
+}
+
+.slot-filter {
+  margin-bottom: -16px;
 }
 </style>

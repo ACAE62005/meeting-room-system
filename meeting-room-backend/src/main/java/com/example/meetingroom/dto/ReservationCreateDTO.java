@@ -9,10 +9,6 @@ import lombok.Data;
 public class ReservationCreateDTO {
 
     @NotNull
-    @Positive(message = "userId must be positive")
-    private Long userId;
-
-    @NotNull
     @Positive(message = "roomId must be positive")
     private Long roomId;
 

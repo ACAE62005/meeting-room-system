@@ -3,42 +3,57 @@
     <el-card shadow="never">
       <template #header>
         <div class="toolbar">
-          <span class="title">Room Management</span>
-          <el-button type="primary" @click="openCreateDialog">Create Room</el-button>
+          <span class="title">会议室管理</span>
+          <el-button type="primary" @click="openCreateDialog">新增会议室</el-button>
         </div>
       </template>
 
       <el-form :inline="true" :model="query" class="query-form">
-        <el-form-item label="Keyword">
-          <el-input v-model="query.keyword" placeholder="Room name / location" clearable />
+        <el-form-item label="关键词">
+          <el-input v-model="query.keyword" placeholder="会议室名称 / 位置" clearable />
         </el-form-item>
-        <el-form-item label="Status">
-          <el-select v-model="query.status" placeholder="All" clearable style="width: 140px">
-            <el-option label="AVAILABLE" value="AVAILABLE" />
-            <el-option label="UNAVAILABLE" value="UNAVAILABLE" />
-            <el-option label="MAINTENANCE" value="MAINTENANCE" />
+        <el-form-item label="状态">
+          <el-select v-model="query.status" placeholder="全部" clearable style="width: 140px">
+            <el-option label="可用" value="AVAILABLE" />
+            <el-option label="不可用" value="UNAVAILABLE" />
+            <el-option label="维护中" value="MAINTENANCE" />
           </el-select>
         </el-form-item>
         <el-form-item>
-          <el-button type="primary" :loading="loading" @click="handleSearch">Search</el-button>
-          <el-button @click="resetQuery">Reset</el-button>
+          <el-button type="primary" :loading="loading" @click="handleSearch">搜索</el-button>
+          <el-button @click="resetQuery">重置</el-button>
         </el-form-item>
       </el-form>
 
       <el-table v-loading="loading" :data="tableData" border>
         <el-table-column prop="id" label="ID" width="80" />
-        <el-table-column prop="name" label="Name" min-width="200" />
-        <el-table-column prop="capacity" label="Capacity" width="100" />
-        <el-table-column prop="location" label="Location" min-width="220" />
-        <el-table-column label="Status" width="140">
+        <el-table-column prop="name" label="名称" min-width="200" />
+        <el-table-column prop="capacity" label="容量" width="100" />
+        <el-table-column prop="location" label="位置" min-width="220" />
+        <el-table-column label="设备信息" min-width="220">
           <template #default="{ row }">
-            <el-tag :type="statusTagType(row.status)">{{ row.status }}</el-tag>
+            <div class="equipment-tags">
+              <el-tag
+                v-for="item in row.equipmentNames || []"
+                :key="`${row.id}-${item}`"
+                size="small"
+                effect="plain"
+              >
+                {{ item }}
+              </el-tag>
+              <span v-if="!(row.equipmentNames || []).length" class="empty-text">未填写</span>
+            </div>
           </template>
         </el-table-column>
-        <el-table-column label="Actions" width="180" fixed="right">
+        <el-table-column label="状态" width="140">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openEditDialog(row)">Edit</el-button>
-            <el-button link type="danger" @click="handleDelete(row)">Delete</el-button>
+            <el-tag :type="statusTagType(row.status)">{{ statusText(row.status) }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="180" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="openEditDialog(row)">编辑</el-button>
+            <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -57,28 +72,47 @@
       </div>
     </el-card>
 
-    <el-dialog v-model="dialog.visible" :title="dialog.title" width="520px" @closed="resetForm">
+    <el-dialog v-model="dialog.visible" :title="dialog.title" width="580px" @closed="resetForm">
       <el-form ref="formRef" :model="form" :rules="rules" label-width="100px">
-        <el-form-item label="Name" prop="name">
-          <el-input v-model="form.name" placeholder="Room name" />
+        <el-form-item label="名称" prop="name">
+          <el-input v-model="form.name" placeholder="请输入会议室名称" />
         </el-form-item>
-        <el-form-item label="Capacity" prop="capacity">
+        <el-form-item label="容量" prop="capacity">
           <el-input-number v-model="form.capacity" :min="1" :max="1000" />
         </el-form-item>
-        <el-form-item label="Location" prop="location">
-          <el-input v-model="form.location" placeholder="Room location" />
+        <el-form-item label="位置" prop="location">
+          <el-input v-model="form.location" placeholder="请输入会议室位置" />
         </el-form-item>
-        <el-form-item label="Status" prop="status">
+        <el-form-item label="状态" prop="status">
           <el-select v-model="form.status" style="width: 100%">
-            <el-option label="AVAILABLE" value="AVAILABLE" />
-            <el-option label="UNAVAILABLE" value="UNAVAILABLE" />
-            <el-option label="MAINTENANCE" value="MAINTENANCE" />
+            <el-option label="可用" value="AVAILABLE" />
+            <el-option label="不可用" value="UNAVAILABLE" />
+            <el-option label="维护中" value="MAINTENANCE" />
           </el-select>
+        </el-form-item>
+        <el-form-item label="设备信息">
+          <el-select
+            v-model="form.equipmentNames"
+            multiple
+            filterable
+            allow-create
+            default-first-option
+            style="width: 100%"
+            placeholder="可多选，也可直接输入设备名称后回车"
+          >
+            <el-option
+              v-for="item in equipmentOptions"
+              :key="item"
+              :label="item"
+              :value="item"
+            />
+          </el-select>
+          <div class="field-tip">建议填写投影仪、白板、显示器、视频会议等常用设备。</div>
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialog.visible = false">Cancel</el-button>
-        <el-button type="primary" :loading="dialog.submitting" @click="submitForm">Confirm</el-button>
+        <el-button @click="dialog.visible = false">取消</el-button>
+        <el-button type="primary" :loading="dialog.submitting" @click="submitForm">确认</el-button>
       </template>
     </el-dialog>
   </div>
@@ -111,23 +145,26 @@ const pagination = reactive({
 
 const dialog = reactive({
   visible: false,
-  title: 'Create Room',
+  title: '新增会议室',
   editingId: null,
   submitting: false
 })
+
+const equipmentOptions = ['投影仪', '白板', '显示器', '视频会议', '麦克风', '会议电话', '电视大屏']
 
 const form = reactive({
   name: '',
   capacity: 10,
   location: '',
-  status: 'AVAILABLE'
+  status: 'AVAILABLE',
+  equipmentNames: []
 })
 
 const rules = {
-  name: [{ required: true, message: 'Please input room name', trigger: 'blur' }],
-  capacity: [{ required: true, message: 'Please input capacity', trigger: 'change' }],
-  location: [{ required: true, message: 'Please input location', trigger: 'blur' }],
-  status: [{ required: true, message: 'Please select status', trigger: 'change' }]
+  name: [{ required: true, message: '请输入会议室名称', trigger: 'blur' }],
+  capacity: [{ required: true, message: '请输入会议室容量', trigger: 'change' }],
+  location: [{ required: true, message: '请输入会议室位置', trigger: 'blur' }],
+  status: [{ required: true, message: '请选择状态', trigger: 'change' }]
 }
 
 const normalizePage = (data) => {
@@ -154,7 +191,7 @@ const loadTable = async () => {
     })
 
     if (res.code !== 200) {
-      ElMessage.error(res.message || 'Failed to load rooms')
+      ElMessage.error(res.message || '会议室列表加载失败')
       return
     }
 
@@ -190,18 +227,19 @@ const handleSizeChange = (size) => {
 }
 
 const openCreateDialog = () => {
-  dialog.title = 'Create Room'
+  dialog.title = '新增会议室'
   dialog.editingId = null
   dialog.visible = true
 }
 
 const openEditDialog = (row) => {
-  dialog.title = 'Edit Room'
+  dialog.title = '编辑会议室'
   dialog.editingId = row.id
   form.name = row.name
   form.capacity = row.capacity
   form.location = row.location
   form.status = row.status
+  form.equipmentNames = [...(row.equipmentNames || [])]
   dialog.visible = true
 }
 
@@ -211,6 +249,7 @@ const resetForm = () => {
   form.capacity = 10
   form.location = ''
   form.status = 'AVAILABLE'
+  form.equipmentNames = []
   dialog.editingId = null
 }
 
@@ -224,7 +263,8 @@ const submitForm = async () => {
       name: form.name,
       capacity: form.capacity,
       location: form.location,
-      status: form.status
+      status: form.status,
+      equipmentNames: form.equipmentNames
     }
 
     const res = dialog.editingId
@@ -232,11 +272,11 @@ const submitForm = async () => {
       : await createAdminRoom(payload)
 
     if (res.code !== 200) {
-      ElMessage.error(res.message || 'Operation failed')
+      ElMessage.error(res.message || '操作失败')
       return
     }
 
-    ElMessage.success(dialog.editingId ? 'Room updated' : 'Room created')
+    ElMessage.success(dialog.editingId ? '会议室更新成功' : '会议室创建成功')
     dialog.visible = false
     await loadTable()
   } finally {
@@ -246,8 +286,8 @@ const submitForm = async () => {
 
 const handleDelete = async (row) => {
   const confirmed = await ElMessageBox.confirm(
-    `Delete room "${row.name}"?`,
-    'Delete Confirmation',
+    `确定删除会议室“${row.name}”吗？`,
+    '删除确认',
     { type: 'warning' }
   ).catch(() => false)
 
@@ -255,11 +295,11 @@ const handleDelete = async (row) => {
 
   const res = await deleteAdminRoom(row.id)
   if (res.code !== 200) {
-    ElMessage.error(res.message || 'Delete failed')
+    ElMessage.error(res.message || '删除失败')
     return
   }
 
-  ElMessage.success('Room deleted')
+  ElMessage.success('会议室删除成功')
   if (tableData.value.length === 1 && pagination.current > 1) {
     pagination.current -= 1
   }
@@ -270,6 +310,12 @@ const statusTagType = (status) => {
   if (status === 'AVAILABLE') return 'success'
   if (status === 'UNAVAILABLE') return 'warning'
   return 'info'
+}
+
+const statusText = (status) => {
+  if (status === 'AVAILABLE') return '可用'
+  if (status === 'UNAVAILABLE') return '不可用'
+  return '维护中'
 }
 
 onMounted(loadTable)
@@ -295,5 +341,22 @@ onMounted(loadTable)
   margin-top: 16px;
   display: flex;
   justify-content: flex-end;
+}
+
+.equipment-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.empty-text {
+  color: #8b98a7;
+}
+
+.field-tip {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #7a8b9a;
 }
 </style>
