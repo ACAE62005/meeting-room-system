@@ -28,6 +28,5 @@ COPY --from=backend-builder /app/meeting-room-backend/target/*.jar /app/app.jar
 ENV PORT=8080
 
 EXPOSE 8080
-VOLUME ["/app/data"]
 
 CMD ["sh", "-c", "java $JAVA_OPTS -Dserver.port=${PORT} -jar /app/app.jar"]
