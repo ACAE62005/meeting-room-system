@@ -16,6 +16,9 @@ public class ReservationCreateDTO {
     @Positive(message = "timeSlotId must be positive")
     private Long timeSlotId;
 
+    @Positive(message = "durationMinutes must be positive")
+    private Integer durationMinutes;
+
     @Pattern(regexp = "PENDING|CONFIRMED|CANCELLED", message = "status must be PENDING, CONFIRMED or CANCELLED")
     private String status;
 }

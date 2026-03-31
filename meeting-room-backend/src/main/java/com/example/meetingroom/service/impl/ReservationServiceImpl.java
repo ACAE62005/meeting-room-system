@@ -11,11 +11,14 @@ import com.example.meetingroom.mapper.MeetingRoomMapper;
 import com.example.meetingroom.mapper.ReservationMapper;
 import com.example.meetingroom.mapper.TimeSlotMapper;
 import com.example.meetingroom.service.ReservationService;
+import com.example.meetingroom.service.TimeSlotRollingService;
+import com.example.meetingroom.util.BookingWindowUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -28,6 +31,7 @@ public class ReservationServiceImpl implements ReservationService {
     private final ReservationMapper reservationMapper;
     private final TimeSlotMapper timeSlotMapper;
     private final MeetingRoomMapper meetingRoomMapper;
+    private final TimeSlotRollingService timeSlotRollingService;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -35,41 +39,28 @@ public class ReservationServiceImpl implements ReservationService {
         if (currentUserId == null || currentUserId <= 0) {
             return false;
         }
+        int durationMinutes = BookingWindowUtils.normalizeDurationMinutes(command.getDurationMinutes());
+        timeSlotRollingService.ensureUpcomingSlots(command.getRoomId());
+
         TimeSlot timeSlot = timeSlotMapper.selectById(command.getTimeSlotId());
         if (timeSlot == null) {
             return false;
         }
+        BookingWindowUtils.validateReservableSlot(timeSlot.getStartTime());
         if (!timeSlot.getRoomId().equals(command.getRoomId()) || !"FREE".equals(timeSlot.getStatus())) {
             return false;
         }
-        if (Boolean.TRUE.equals(reservationMapper.existsByTimeSlotId(command.getTimeSlotId()))) {
+
+        List<TimeSlot> reservationSlots = findReservableSlots(command.getRoomId(), timeSlot.getStartTime(), durationMinutes);
+        if (reservationSlots.isEmpty()) {
             return false;
-        }
-
-        Reservation existingReservation = reservationMapper.findByTimeSlotId(command.getTimeSlotId());
-        if (existingReservation != null) {
-            if (!"CANCELLED".equals(existingReservation.getStatus())) {
-                return false;
-            }
-
-            existingReservation.setUserId(currentUserId);
-            existingReservation.setRoomId(command.getRoomId());
-            existingReservation.setCreateTime(LocalDateTime.now());
-            existingReservation.setStatus(command.getStatus() == null || command.getStatus().isBlank() ? "CONFIRMED" : command.getStatus());
-
-            int updated = reservationMapper.updateById(existingReservation);
-            if (updated <= 0) {
-                return false;
-            }
-
-            timeSlot.setStatus("BOOKED");
-            return timeSlotMapper.updateById(timeSlot) > 0;
         }
 
         Reservation reservation = new Reservation();
         reservation.setUserId(currentUserId);
         reservation.setRoomId(command.getRoomId());
         reservation.setTimeSlotId(command.getTimeSlotId());
+        reservation.setDurationMinutes(durationMinutes);
         reservation.setCreateTime(LocalDateTime.now());
         reservation.setStatus(command.getStatus() == null || command.getStatus().isBlank() ? "CONFIRMED" : command.getStatus());
 
@@ -78,8 +69,13 @@ public class ReservationServiceImpl implements ReservationService {
             return false;
         }
 
-        timeSlot.setStatus("BOOKED");
-        return timeSlotMapper.updateById(timeSlot) > 0;
+        for (TimeSlot reservationSlot : reservationSlots) {
+            reservationSlot.setStatus("BOOKED");
+            if (timeSlotMapper.updateById(reservationSlot) <= 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Override
@@ -97,23 +93,29 @@ public class ReservationServiceImpl implements ReservationService {
             throw new AuthException(403, "只能取消自己的预约");
         }
 
+        TimeSlot anchorSlot = timeSlotMapper.selectById(reservation.getTimeSlotId());
+        LocalDateTime reservationEndTime = resolveReservationEndTime(reservation, anchorSlot);
+        if (reservationEndTime != null && !reservationEndTime.isAfter(LocalDateTime.now())) {
+            throw new AuthException(400, "已结束的预约不能取消");
+        }
+
         reservation.setStatus("CANCELLED");
         int updated = reservationMapper.updateById(reservation);
         if (updated <= 0) {
             return false;
         }
 
-        TimeSlot timeSlot = timeSlotMapper.selectById(reservation.getTimeSlotId());
-        if (timeSlot == null) {
-            return true;
+        List<TimeSlot> reservationSlots = findReservationSlots(reservation);
+        for (TimeSlot timeSlot : reservationSlots) {
+            if ("FREE".equals(timeSlot.getStatus())) {
+                continue;
+            }
+            timeSlot.setStatus("FREE");
+            if (timeSlotMapper.updateById(timeSlot) <= 0) {
+                return false;
+            }
         }
-
-        if ("FREE".equals(timeSlot.getStatus())) {
-            return true;
-        }
-
-        timeSlot.setStatus("FREE");
-        return timeSlotMapper.updateById(timeSlot) > 0;
+        return true;
     }
 
     @Override
@@ -158,6 +160,10 @@ public class ReservationServiceImpl implements ReservationService {
         return reservations.stream().map(reservation -> {
             MeetingRoom room = roomMap.get(reservation.getRoomId());
             TimeSlot slot = slotMap.get(reservation.getTimeSlotId());
+            int durationMinutes = resolveDurationMinutes(reservation, slot);
+            LocalDateTime endTime = slot == null ? null : slot.getStartTime().plusMinutes(durationMinutes);
+            boolean expired = endTime != null && !endTime.isAfter(LocalDateTime.now());
+            boolean cancellable = !"CANCELLED".equals(reservation.getStatus()) && !expired;
 
             ReservationViewDTO dto = new ReservationViewDTO();
             dto.setId(reservation.getId());
@@ -166,9 +172,12 @@ public class ReservationServiceImpl implements ReservationService {
             dto.setRoomLocation(room == null ? null : room.getLocation());
             dto.setTimeSlotId(reservation.getTimeSlotId());
             dto.setStartTime(slot == null ? null : slot.getStartTime());
-            dto.setEndTime(slot == null ? null : slot.getEndTime());
+            dto.setDurationMinutes(durationMinutes);
+            dto.setEndTime(endTime);
             dto.setStatus(reservation.getStatus());
             dto.setCreateTime(reservation.getCreateTime());
+            dto.setExpired(expired);
+            dto.setCancellable(cancellable);
             return dto;
         }).toList();
     }
@@ -178,5 +187,78 @@ public class ReservationServiceImpl implements ReservationService {
         LambdaQueryWrapper<Reservation> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(Reservation::getRoomId, roomId);
         return reservationMapper.selectList(wrapper);
+    }
+
+    private List<TimeSlot> findReservableSlots(Long roomId, LocalDateTime startTime, int durationMinutes) {
+        LocalDateTime endTime = startTime.plusMinutes(durationMinutes);
+        LambdaQueryWrapper<TimeSlot> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(TimeSlot::getRoomId, roomId)
+                .eq(TimeSlot::getStatus, "FREE")
+                .ge(TimeSlot::getStartTime, startTime)
+                .lt(TimeSlot::getStartTime, endTime)
+                .orderByAsc(TimeSlot::getStartTime);
+        List<TimeSlot> slots = timeSlotMapper.selectList(wrapper);
+        return isContinuousSlotSequence(slots, startTime, durationMinutes) ? slots : List.of();
+    }
+
+    private List<TimeSlot> findReservationSlots(Reservation reservation) {
+        TimeSlot anchorSlot = timeSlotMapper.selectById(reservation.getTimeSlotId());
+        if (anchorSlot == null || anchorSlot.getStartTime() == null) {
+            return List.of();
+        }
+
+        int durationMinutes = resolveDurationMinutes(reservation, anchorSlot);
+        LocalDateTime endTime = anchorSlot.getStartTime().plusMinutes(durationMinutes);
+        LambdaQueryWrapper<TimeSlot> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(TimeSlot::getRoomId, reservation.getRoomId())
+                .ge(TimeSlot::getStartTime, anchorSlot.getStartTime())
+                .lt(TimeSlot::getStartTime, endTime)
+                .orderByAsc(TimeSlot::getStartTime);
+        List<TimeSlot> slots = timeSlotMapper.selectList(wrapper);
+        return isContinuousSlotSequence(slots, anchorSlot.getStartTime(), durationMinutes) ? slots : List.of(anchorSlot);
+    }
+
+    private boolean isContinuousSlotSequence(List<TimeSlot> slots, LocalDateTime expectedStartTime, int durationMinutes) {
+        int expectedSlotCount = durationMinutes / BookingWindowUtils.SLOT_MINUTES;
+        if (slots.size() != expectedSlotCount) {
+            return false;
+        }
+
+        slots = slots.stream()
+                .sorted(Comparator.comparing(TimeSlot::getStartTime))
+                .toList();
+
+        LocalDateTime cursor = expectedStartTime;
+        for (TimeSlot slot : slots) {
+            if (slot.getStartTime() == null || slot.getEndTime() == null) {
+                return false;
+            }
+            if (!cursor.equals(slot.getStartTime())) {
+                return false;
+            }
+            if (!slot.getEndTime().equals(slot.getStartTime().plusMinutes(BookingWindowUtils.SLOT_MINUTES))) {
+                return false;
+            }
+            cursor = slot.getEndTime();
+        }
+        return cursor.equals(expectedStartTime.plusMinutes(durationMinutes));
+    }
+
+    private int resolveDurationMinutes(Reservation reservation, TimeSlot anchorSlot) {
+        if (reservation.getDurationMinutes() != null && reservation.getDurationMinutes() > 0) {
+            return reservation.getDurationMinutes();
+        }
+        if (anchorSlot == null || anchorSlot.getStartTime() == null || anchorSlot.getEndTime() == null) {
+            return BookingWindowUtils.SLOT_MINUTES;
+        }
+        long durationMinutes = java.time.Duration.between(anchorSlot.getStartTime(), anchorSlot.getEndTime()).toMinutes();
+        return durationMinutes <= 0 ? BookingWindowUtils.SLOT_MINUTES : (int) durationMinutes;
+    }
+
+    private LocalDateTime resolveReservationEndTime(Reservation reservation, TimeSlot anchorSlot) {
+        if (anchorSlot == null || anchorSlot.getStartTime() == null) {
+            return null;
+        }
+        return anchorSlot.getStartTime().plusMinutes(resolveDurationMinutes(reservation, anchorSlot));
     }
 }

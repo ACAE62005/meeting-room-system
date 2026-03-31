@@ -4,27 +4,34 @@
       <app-header />
     </template>
 
-    <section class="reservation-intro">
-      <h2 class="section-heading">预约中心</h2>
-      <p class="section-subheading">选择会议室和空闲时段后提交预约，系统会自动更新时段占用状态。</p>
+    <section class="page-hero compact-hero">
+      <div class="hero-eyebrow">Reservation Center</div>
+      <h1 class="section-heading">预约中心</h1>
+      <p class="section-subheading">
+        先选择会议室和开始时间，再选择预约时长。系统会按 30 分钟为单位连续占用空闲时段，
+        当前仅支持预约今天起未来 3 天内的时段。
+      </p>
     </section>
 
-    <el-space direction="vertical" fill :size="14" style="width: 100%">
-      <el-card shadow="never">
-        <template #header>
-          <div class="card-title">预约表单</div>
-        </template>
+    <el-card shadow="never">
+      <template #header>
+        <div>
+          <h2 class="section-heading section-title">预约表单</h2>
+          <p class="card-subtitle">把本次预约的关键信息一次选清楚即可。</p>
+        </div>
+      </template>
 
-        <el-form ref="formRef" :model="form" :rules="rules" label-width="110px" class="reservation-form">
-          <el-alert
-            v-if="!currentUser"
-            title="请先登录后再提交预约"
-            type="warning"
-            :closable="false"
-            show-icon
-            class="login-alert"
-          />
+      <el-form ref="formRef" :model="form" :rules="rules" label-position="top" class="reservation-form">
+        <el-alert
+          v-if="!currentUser"
+          title="请先登录后再提交预约"
+          type="warning"
+          :closable="false"
+          show-icon
+          class="login-alert"
+        />
 
+        <div class="form-grid">
           <el-form-item label="当前用户">
             <el-input :model-value="currentUser ? currentUser.username : '未登录'" disabled />
           </el-form-item>
@@ -34,124 +41,85 @@
               <el-option
                 v-for="item in roomOptions"
                 :key="item.id"
-                :label="`${item.name} (容量: ${item.capacity})`"
+                :label="`${item.name}（容量 ${item.capacity}）`"
                 :value="item.id"
               />
             </el-select>
           </el-form-item>
 
-          <el-form-item label="时间段" prop="timeSlotId">
+          <el-form-item label="开始时间" prop="timeSlotId">
             <el-select
               v-model="form.timeSlotId"
               placeholder="请先选择会议室"
               :disabled="!form.roomId"
               :loading="slotLoading"
+              @change="handleTimeSlotChange"
             >
               <el-option
                 v-for="slot in slotOptions"
                 :key="slot.id"
-                :label="`${slot.startTime} ~ ${slot.endTime}`"
+                :label="formatDisplayTime(slot.startTime)"
                 :value="slot.id"
               />
             </el-select>
           </el-form-item>
 
-          <el-form-item>
-            <el-button type="primary" :loading="submitting" @click="submitReservation">提交预约</el-button>
-            <el-button @click="resetForm">重置</el-button>
-          </el-form-item>
-        </el-form>
-      </el-card>
-
-      <el-card shadow="never">
-        <template #header>
-          <div class="card-title">当前会议室可用时段</div>
-        </template>
-
-        <el-table :data="slotOptions" border v-loading="slotLoading">
-          <el-table-column prop="id" label="时段 ID" width="100" />
-          <el-table-column prop="startTime" label="开始时间" min-width="220" />
-          <el-table-column prop="endTime" label="结束时间" min-width="220" />
-          <el-table-column prop="status" label="状态" width="100" />
-        </el-table>
-      </el-card>
-
-      <el-card shadow="never">
-        <template #header>
-          <div class="card-header">
-            <div class="card-title">我的预约记录</div>
-            <el-button
-              v-if="currentUser"
-              text
-              type="primary"
-              :loading="recordLoading"
-              @click="loadMyReservations"
+          <el-form-item label="预约时长" prop="durationMinutes">
+            <el-select
+              v-model="form.durationMinutes"
+              placeholder="请先选择开始时间"
+              :disabled="!form.timeSlotId"
             >
-              刷新记录
-            </el-button>
+              <el-option
+                v-for="item in durationOptions"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
+          </el-form-item>
+        </div>
+
+        <div class="form-actions">
+          <el-button type="primary" :loading="submitting" @click="submitReservation">提交预约</el-button>
+          <el-button @click="resetForm">重置</el-button>
+        </div>
+      </el-form>
+    </el-card>
+
+    <el-card shadow="never">
+      <template #header>
+        <div class="toolbar-line toolbar-line--wrap">
+          <div>
+            <h2 class="section-heading section-title">可选开始时间</h2>
+            <p class="card-subtitle">每一行代表一个 30 分钟起始时段。</p>
           </div>
-        </template>
+          <div class="info-chip"><strong>时段数</strong> {{ slotOptions.length }}</div>
+        </div>
+      </template>
 
-        <el-empty v-if="!currentUser" description="登录后可查看个人预约记录" />
+      <el-table :data="slotOptions" border v-loading="slotLoading">
+        <el-table-column prop="id" label="时段 ID" width="100" />
+        <el-table-column prop="startTime" label="开始时间" min-width="220" />
+        <el-table-column prop="endTime" label="结束时间" min-width="220" />
+        <el-table-column prop="status" label="状态" width="100" />
+      </el-table>
+    </el-card>
 
-        <el-table
-          v-else
-          :data="myReservations"
-          border
-          v-loading="recordLoading"
-          empty-text="当前账号暂无预约记录"
-        >
-          <el-table-column prop="roomName" label="会议室" min-width="180" />
-          <el-table-column prop="roomLocation" label="位置" min-width="180" />
-          <el-table-column label="预约时段" min-width="260">
-            <template #default="{ row }">
-              {{ formatRange(row.startTime, row.endTime) }}
-            </template>
-          </el-table-column>
-          <el-table-column prop="status" label="状态" width="120">
-            <template #default="{ row }">
-              <el-tag :type="statusTagType(row.status)">
-                {{ statusText(row.status) }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="createTime" label="创建时间" min-width="180" />
-          <el-table-column label="操作" width="180">
-            <template #default="{ row }">
-              <el-button
-                link
-                type="danger"
-                :disabled="row.status === 'CANCELLED'"
-                @click="handleCancel(row)"
-              >
-                取消预约
-              </el-button>
-              <el-button
-                link
-                type="danger"
-                :disabled="row.status !== 'CANCELLED'"
-                @click="handleDeleteRecord(row)"
-              >
-                删除记录
-              </el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-      </el-card>
-    </el-space>
   </page-container>
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { ElMessage } from 'element-plus'
 import { useRoute } from 'vue-router'
 import { getRoomList, getTimeSlots } from '../api/room'
-import { cancelReservation, createReservation, deleteReservationRecord, getMyReservations } from '../api/reservation'
+import { createReservation } from '../api/reservation'
 import AppHeader from '../components/AppHeader.vue'
 import PageContainer from '../components/PageContainer.vue'
 import { useAppStore } from '../store'
 
+const SLOT_MINUTES = 30
 const route = useRoute()
 const appStore = useAppStore()
 const formRef = ref()
@@ -162,21 +130,54 @@ if (!appStore.user && localStorage.getItem('user')) {
 
 const roomOptions = ref([])
 const slotOptions = ref([])
-const myReservations = ref([])
 const slotLoading = ref(false)
 const submitting = ref(false)
-const recordLoading = ref(false)
 
 const form = reactive({
   roomId: null,
-  timeSlotId: null
+  timeSlotId: null,
+  durationMinutes: 30
 })
 
 const currentUser = computed(() => appStore.user)
+const durationOptions = computed(() => {
+  if (!form.timeSlotId) {
+    return []
+  }
+
+  const selectedSlot = slotOptions.value.find((slot) => slot.id === form.timeSlotId)
+  if (!selectedSlot) {
+    return []
+  }
+
+  const slotMap = new Map(slotOptions.value.map((slot) => [slot.startTime, slot]))
+  const options = []
+  let cursor = selectedSlot.startTime
+  let duration = SLOT_MINUTES
+
+  while (true) {
+    const currentSlot = slotMap.get(cursor)
+    if (!currentSlot) {
+      break
+    }
+    options.push({
+      value: duration,
+      label: formatDuration(duration)
+    })
+
+    const cursorDate = new Date(cursor)
+    cursorDate.setMinutes(cursorDate.getMinutes() + SLOT_MINUTES)
+    cursor = formatDateTimeLocal(cursorDate)
+    duration += SLOT_MINUTES
+  }
+
+  return options
+})
 
 const rules = {
   roomId: [{ required: true, message: '请选择会议室', trigger: 'change' }],
-  timeSlotId: [{ required: true, message: '请选择时间段', trigger: 'change' }]
+  timeSlotId: [{ required: true, message: '请选择开始时间', trigger: 'change' }],
+  durationMinutes: [{ required: true, message: '请选择预约时长', trigger: 'change' }]
 }
 
 const loadRooms = async () => {
@@ -205,26 +206,18 @@ const loadSlotsByRoom = async (roomId) => {
   }
 }
 
-const loadMyReservations = async () => {
-  if (!currentUser.value) {
-    myReservations.value = []
-    return
-  }
-
-  recordLoading.value = true
-  try {
-    const res = await getMyReservations()
-    myReservations.value = res.data || []
-  } catch (error) {
-    ElMessage.error('预约记录加载失败')
-  } finally {
-    recordLoading.value = false
-  }
-}
-
 const handleRoomChange = async (roomId) => {
   form.timeSlotId = null
+  form.durationMinutes = 30
   await loadSlotsByRoom(roomId)
+}
+
+const handleTimeSlotChange = (preferredDurationMinutes = null) => {
+  const matchedOption = preferredDurationMinutes
+    ? durationOptions.value.find((item) => item.value === preferredDurationMinutes)
+    : null
+  const firstOption = matchedOption || durationOptions.value[0]
+  form.durationMinutes = firstOption ? firstOption.value : null
 }
 
 const submitReservation = async () => {
@@ -240,13 +233,13 @@ const submitReservation = async () => {
   try {
     const res = await createReservation({
       roomId: form.roomId,
-      timeSlotId: form.timeSlotId
+      timeSlotId: form.timeSlotId,
+      durationMinutes: form.durationMinutes
     })
 
     if (res.code === 200 && res.data) {
       ElMessage.success('预约提交成功')
       await loadSlotsByRoom(form.roomId)
-      await loadMyReservations()
       form.timeSlotId = null
       return
     }
@@ -261,76 +254,51 @@ const submitReservation = async () => {
 const resetForm = () => {
   formRef.value?.resetFields()
   slotOptions.value = []
+  form.durationMinutes = 30
 }
 
-const formatRange = (startTime, endTime) => {
-  if (!startTime || !endTime) {
+const formatDisplayTime = (dateTime) => {
+  if (!dateTime) {
     return '-'
   }
-  return `${String(startTime).replace('T', ' ')} 至 ${String(endTime).replace('T', ' ')}`
+  return String(dateTime).replace('T', ' ')
 }
 
-const statusTagType = (status) => {
-  if (status === 'CONFIRMED') return 'success'
-  if (status === 'PENDING') return 'warning'
-  return 'info'
-}
+const formatDuration = (durationMinutes) => {
+  const hours = Math.floor(durationMinutes / 60)
+  const minutes = durationMinutes % 60
 
-const statusText = (status) => {
-  if (status === 'CONFIRMED') return '已确认'
-  if (status === 'PENDING') return '待处理'
-  return '已取消'
-}
-
-const handleCancel = async (row) => {
-  const confirmed = await ElMessageBox.confirm(
-    `确定取消会议室“${row.roomName}”的预约吗？`,
-    '取消确认',
-    { type: 'warning' }
-  ).catch(() => false)
-
-  if (!confirmed) return
-
-  try {
-    const res = await cancelReservation(row.id)
-    if (res.code === 200 && res.data) {
-      ElMessage.success('预约已取消')
-      await loadMyReservations()
-      if (form.roomId) {
-        await loadSlotsByRoom(form.roomId)
-      }
-      return
-    }
-    await loadMyReservations()
-    ElMessage.error(res.message || '取消预约失败')
-  } catch (error) {
-    await loadMyReservations()
-    ElMessage.error('取消预约失败')
+  if (!hours) {
+    return `${minutes} 分钟`
   }
+  if (!minutes) {
+    return `${hours} 小时`
+  }
+  return `${hours} 小时 ${minutes} 分钟`
 }
 
-const handleDeleteRecord = async (row) => {
-  const confirmed = await ElMessageBox.confirm(
-    `确定删除会议室“${row.roomName}”的这条预约记录吗？删除后将无法恢复。`,
-    '删除确认',
-    { type: 'warning' }
-  ).catch(() => false)
+const formatDateTimeLocal = (date) => {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  const hour = String(date.getHours()).padStart(2, '0')
+  const minute = String(date.getMinutes()).padStart(2, '0')
+  const second = String(date.getSeconds()).padStart(2, '0')
+  return `${year}-${month}-${day}T${hour}:${minute}:${second}`
+}
 
-  if (!confirmed) return
+const applyPresetSelection = (preferredSlotId, preferredStartTime, preferredDurationMinutes) => {
+  const matchedSlot = slotOptions.value.find((slot) => slot.id === preferredSlotId)
+    || slotOptions.value.find((slot) => slot.startTime === preferredStartTime)
 
-  try {
-    const res = await deleteReservationRecord(row.id)
-    if (res.code === 200 && res.data) {
-      ElMessage.success('预约记录已删除')
-      await loadMyReservations()
-      return
-    }
-    await loadMyReservations()
-    ElMessage.error(res.message || '删除记录失败')
-  } catch (error) {
-    await loadMyReservations()
-    ElMessage.error('删除记录失败')
+  if (!matchedSlot) {
+    form.timeSlotId = null
+    form.durationMinutes = null
+    return
   }
+
+  form.timeSlotId = matchedSlot.id
+  handleTimeSlotChange(preferredDurationMinutes)
 }
 
 onMounted(async () => {
@@ -338,50 +306,59 @@ onMounted(async () => {
 
   const presetRoomId = Number(route.query.roomId)
   const presetTimeSlotId = Number(route.query.timeSlotId)
+  const presetStartTime = typeof route.query.startTime === 'string' ? route.query.startTime : ''
+  const parsedDurationMinutes = Number(route.query.durationMinutes)
+  const presetDurationMinutes = Number.isFinite(parsedDurationMinutes) && parsedDurationMinutes > 0
+    ? parsedDurationMinutes
+    : null
   if (presetRoomId) {
     form.roomId = presetRoomId
     await loadSlotsByRoom(presetRoomId)
-    if (presetTimeSlotId && slotOptions.value.some((slot) => slot.id === presetTimeSlotId)) {
-      form.timeSlotId = presetTimeSlotId
-    }
+    applyPresetSelection(presetTimeSlotId, presetStartTime, presetDurationMinutes)
   }
 })
-
-watch(
-  () => currentUser.value?.id,
-  async () => {
-    await loadMyReservations()
-  },
-  { immediate: true }
-)
 </script>
 
 <style scoped>
-.reservation-intro {
-  margin-bottom: 14px;
-  padding: 18px 20px;
-  border-radius: 16px;
-  border: 1px solid rgba(37, 93, 147, 0.15);
-  background: rgba(255, 255, 255, 0.72);
+.compact-hero {
+  padding-top: 28px;
+  padding-bottom: 28px;
 }
 
-.card-title {
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.card-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+.section-title {
+  font-size: clamp(1.35rem, 1.1rem + 0.5vw, 1.8rem);
 }
 
 .reservation-form {
-  max-width: 660px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+}
+
+.form-actions,
+.table-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .login-alert {
-  margin-bottom: 18px;
+  margin-bottom: 8px;
+}
+
+@media (max-width: 768px) {
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .form-actions {
+    flex-direction: column;
+  }
 }
 </style>

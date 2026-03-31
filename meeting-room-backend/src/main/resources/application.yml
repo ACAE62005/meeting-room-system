@@ -22,5 +22,5 @@ mybatis-plus:
     log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
 
 jwt:
-  secret: change-this-to-a-strong-secret-key-with-at-least-32-bytes
+  secret: ${JWT_SECRET:change-this-to-a-strong-secret-key-with-at-least-32-bytes}
   expiration-millis: 86400000

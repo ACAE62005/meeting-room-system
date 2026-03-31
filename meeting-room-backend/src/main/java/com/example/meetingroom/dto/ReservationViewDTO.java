@@ -17,6 +17,8 @@ public class ReservationViewDTO {
 
     private Long timeSlotId;
 
+    private Integer durationMinutes;
+
     private LocalDateTime startTime;
 
     private LocalDateTime endTime;
@@ -24,4 +26,8 @@ public class ReservationViewDTO {
     private String status;
 
     private LocalDateTime createTime;
+
+    private Boolean cancellable;
+
+    private Boolean expired;
 }

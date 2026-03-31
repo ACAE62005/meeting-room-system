@@ -1,12 +1,12 @@
 <template>
-  <el-container class="page-layout" direction="vertical">
+  <div class="page-layout">
     <slot name="header" />
-    <el-main class="page-main">
+    <main class="page-main">
       <div class="page-content">
         <slot />
       </div>
-    </el-main>
-  </el-container>
+    </main>
+  </div>
 </template>
 
 <style scoped>
@@ -16,17 +16,25 @@
 
 .page-main {
   width: 100%;
-  padding: 24px;
+  padding: 18px var(--page-gutter) 40px;
 }
 
 .page-content {
-  width: min(1180px, 100%);
+  width: min(var(--container-width), 100%);
   margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
 }
 
 @media (max-width: 768px) {
   .page-main {
-    padding: 14px;
+    padding-top: 14px;
+    padding-bottom: 28px;
+  }
+
+  .page-content {
+    gap: 14px;
   }
 }
 </style>

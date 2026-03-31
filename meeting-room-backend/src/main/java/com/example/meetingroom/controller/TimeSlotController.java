@@ -31,7 +31,7 @@ public class TimeSlotController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endTime) {
 
         if (startTime != null && endTime != null && !endTime.isAfter(startTime)) {
-            return ApiResponse.fail(400, "endTime must be after startTime");
+            return ApiResponse.fail(400, "结束时间必须晚于开始时间");
         }
 
         return ApiResponse.success(timeSlotService.findAvailableTimeSlots(roomId, startTime, endTime));

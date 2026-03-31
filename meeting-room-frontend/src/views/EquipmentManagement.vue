@@ -1,34 +1,49 @@
 <template>
-  <div>
+  <div class="section-shell">
     <el-card shadow="never">
       <template #header>
-        <div class="toolbar">
-          <span class="title">设备管理</span>
+        <div class="toolbar-line toolbar-line--wrap">
+          <div>
+            <h2 class="section-heading section-title">设备管理</h2>
+            <p class="card-subtitle">维护会议室设备信息，让推荐结果更贴合真实会议需求。</p>
+          </div>
           <el-button type="primary" @click="openCreateDialog">新增设备</el-button>
         </div>
       </template>
 
-      <el-form :inline="true" :model="query" class="query-form">
+      <div class="metric-strip">
+        <div class="info-chip"><strong>当前页</strong> {{ pagination.current }}</div>
+        <div class="info-chip"><strong>每页数量</strong> {{ pagination.size }}</div>
+        <div class="info-chip"><strong>总记录</strong> {{ pagination.total }}</div>
+      </div>
+
+      <el-form label-position="top" :model="query" class="query-grid">
         <el-form-item label="会议室 ID">
           <el-input-number v-model="query.roomId" :min="1" :controls="false" placeholder="会议室 ID" />
         </el-form-item>
         <el-form-item label="关键词">
           <el-input v-model="query.keyword" placeholder="设备名称" clearable />
         </el-form-item>
-        <el-form-item>
-          <el-button type="primary" :loading="loading" @click="handleSearch">搜索</el-button>
-          <el-button @click="resetQuery">重置</el-button>
-        </el-form-item>
       </el-form>
 
-      <el-table v-loading="loading" :data="tableData" border>
+      <div class="toolbar-line toolbar-line--wrap query-actions">
+        <div class="table-caption">可按会议室 ID 和设备名称检索，便于快速维护房间设备清单。</div>
+        <div class="table-actions">
+          <el-button type="primary" :loading="loading" @click="handleSearch">搜索</el-button>
+          <el-button @click="resetQuery">重置</el-button>
+        </div>
+      </div>
+
+      <el-table v-loading="loading" :data="tableData" border style="margin-top: 16px">
         <el-table-column prop="id" label="ID" width="90" />
-        <el-table-column prop="roomId" label="会议室 ID" width="110" />
+        <el-table-column prop="roomId" label="会议室 ID" width="120" />
         <el-table-column prop="equipmentName" label="设备名称" min-width="220" />
         <el-table-column label="操作" width="180" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openEditDialog(row)">编辑</el-button>
-            <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
+            <div class="table-actions">
+              <el-button link type="primary" @click="openEditDialog(row)">编辑</el-button>
+              <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -47,19 +62,23 @@
       </div>
     </el-card>
 
-    <el-dialog v-model="dialog.visible" :title="dialog.title" width="500px" @closed="resetForm">
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="110px">
-        <el-form-item label="会议室 ID" prop="roomId">
-          <el-input-number v-model="form.roomId" :min="1" />
-        </el-form-item>
-        <el-form-item label="设备名称" prop="equipmentName">
-          <el-input v-model="form.equipmentName" placeholder="请输入设备名称" />
-        </el-form-item>
+    <el-dialog v-model="dialog.visible" :title="dialog.title" width="520px" @closed="resetForm">
+      <el-form ref="formRef" :model="form" :rules="rules" label-position="top">
+        <div class="dialog-grid">
+          <el-form-item label="会议室 ID" prop="roomId">
+            <el-input-number v-model="form.roomId" :min="1" />
+          </el-form-item>
+          <el-form-item label="设备名称" prop="equipmentName">
+            <el-input v-model="form.equipmentName" placeholder="请输入设备名称" />
+          </el-form-item>
+        </div>
       </el-form>
 
       <template #footer>
-        <el-button @click="dialog.visible = false">取消</el-button>
-        <el-button type="primary" :loading="dialog.submitting" @click="submitForm">确认</el-button>
+        <div class="table-actions">
+          <el-button @click="dialog.visible = false">取消</el-button>
+          <el-button type="primary" :loading="dialog.submitting" @click="submitForm">确认</el-button>
+        </div>
       </template>
     </el-dialog>
   </div>
@@ -236,24 +255,44 @@ onMounted(loadTable)
 </script>
 
 <style scoped>
-.toolbar {
+.section-title {
+  font-size: clamp(1.25rem, 1.05rem + 0.4vw, 1.7rem);
+}
+
+.metric-strip {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 18px;
 }
 
-.title {
-  font-size: 16px;
-  font-weight: 600;
+.query-grid,
+.dialog-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
 }
 
-.query-form {
-  margin-bottom: 12px;
+.query-actions {
+  margin-top: 8px;
+}
+
+.table-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .pager {
-  margin-top: 16px;
+  margin-top: 18px;
   display: flex;
   justify-content: flex-end;
+}
+
+@media (max-width: 768px) {
+  .query-grid,
+  .dialog-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

@@ -1,6 +1,7 @@
 package com.example.meetingroom.controller;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.meetingroom.common.ApiResponse;
 import com.example.meetingroom.common.AuthException;
 import com.example.meetingroom.dto.AdminRoomDTO;
@@ -41,9 +42,11 @@ public class AdminController {
     private final EquipmentMapper equipmentMapper;
 
     @GetMapping("/rooms")
-    public ApiResponse<List<AdminRoomDTO>> listRooms(HttpServletRequest request,
-                                                     @RequestParam(required = false) String keyword,
-                                                     @RequestParam(required = false) String status) {
+    public ApiResponse<Map<String, Object>> listRooms(HttpServletRequest request,
+                                                      @RequestParam(defaultValue = "1") @Min(1) Long current,
+                                                      @RequestParam(defaultValue = "10") @Min(1) Long size,
+                                                      @RequestParam(required = false) String keyword,
+                                                      @RequestParam(required = false) String status) {
         ensureAdmin(request);
         LambdaQueryWrapper<MeetingRoom> wrapper = new LambdaQueryWrapper<>();
         wrapper.like(keyword != null && !keyword.isBlank(), MeetingRoom::getName, keyword)
@@ -51,8 +54,13 @@ public class AdminController {
                 .like(keyword != null && !keyword.isBlank(), MeetingRoom::getLocation, keyword)
                 .eq(status != null && !status.isBlank(), MeetingRoom::getStatus, status)
                 .orderByAsc(MeetingRoom::getId);
-        List<MeetingRoom> rooms = meetingRoomMapper.selectList(wrapper);
-        return ApiResponse.success(toAdminRoomDTOList(rooms));
+        Page<MeetingRoom> page = meetingRoomMapper.selectPage(new Page<>(current, size), wrapper);
+        return ApiResponse.success(Map.of(
+                "records", toAdminRoomDTOList(page.getRecords()),
+                "total", page.getTotal(),
+                "current", page.getCurrent(),
+                "size", page.getSize()
+        ));
     }
 
     @PostMapping("/rooms")
@@ -91,18 +99,26 @@ public class AdminController {
     }
 
     @GetMapping("/equipments")
-    public ApiResponse<List<Equipment>> listEquipments(HttpServletRequest request,
-                                                       @RequestParam(required = false) Long roomId,
-                                                       @RequestParam(required = false) String keyword) {
+    public ApiResponse<Map<String, Object>> listEquipments(HttpServletRequest request,
+                                                           @RequestParam(defaultValue = "1") @Min(1) Long current,
+                                                           @RequestParam(defaultValue = "10") @Min(1) Long size,
+                                                           @RequestParam(required = false) Long roomId,
+                                                           @RequestParam(required = false) String keyword) {
         ensureAdmin(request);
         LambdaQueryWrapper<Equipment> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(roomId != null, Equipment::getRoomId, roomId)
                 .like(keyword != null && !keyword.isBlank(), Equipment::getEquipmentName, keyword)
                 .orderByAsc(Equipment::getRoomId)
                 .orderByAsc(Equipment::getId);
-        List<Equipment> equipments = equipmentMapper.selectList(wrapper);
+        Page<Equipment> page = equipmentMapper.selectPage(new Page<>(current, size), wrapper);
+        List<Equipment> equipments = page.getRecords();
         equipments.forEach(item -> item.setEquipmentName(EquipmentNameUtils.toDisplayName(item.getEquipmentName())));
-        return ApiResponse.success(equipments);
+        return ApiResponse.success(Map.of(
+                "records", equipments,
+                "total", page.getTotal(),
+                "current", page.getCurrent(),
+                "size", page.getSize()
+        ));
     }
 
     @PostMapping("/equipments")

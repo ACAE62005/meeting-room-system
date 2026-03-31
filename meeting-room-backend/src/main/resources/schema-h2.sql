@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS reservation (
   user_id BIGINT NOT NULL,
   room_id BIGINT NOT NULL,
   time_slot_id BIGINT NOT NULL,
+  duration_minutes INT NOT NULL DEFAULT 30,
   create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
   CONSTRAINT fk_reservation_user FOREIGN KEY (user_id) REFERENCES user (id),

@@ -4,89 +4,99 @@
       <app-header />
     </template>
 
-    <section class="intro-card">
-      <h2 class="section-heading">会议室检索与智能推荐</h2>
+    <section class="page-hero compact-hero">
+      <div class="hero-eyebrow">Smart Recommendation</div>
+      <h1 class="section-heading">会议室检索与智能推荐</h1>
       <p class="section-subheading">
-        输入参会人数、目标时间和设备需求后，系统会给出排序靠前的候选会议室，并展示推荐理由与评分明细。
+        输入参会人数、开始时间、预约时长和设备需求后，系统会寻找可连续预约的会议室，
+        当前仅支持查询今天起未来 3 天内的空闲情况。
       </p>
     </section>
 
-    <el-card shadow="never" class="filter-card">
+    <el-card shadow="never">
       <template #header>
-        <div class="table-head">
-          <span>推荐条件</span>
-          <el-tag type="warning">推荐维度：容量 + 时间 + 设备</el-tag>
+        <div>
+          <h2 class="section-heading section-title">推荐条件</h2>
+          <p class="card-subtitle">把需要的信息填完整，推荐结果会更准确。</p>
         </div>
       </template>
 
-      <el-form label-width="92px" class="filter-form">
-        <el-row :gutter="16">
-          <el-col :xs="24" :md="8">
-            <el-form-item label="关键词">
-              <el-input v-model="filters.keyword" placeholder="如：会议室、行政楼、图书馆" clearable />
-            </el-form-item>
-          </el-col>
-          <el-col :xs="24" :md="8">
-            <el-form-item label="参会人数">
-              <el-input-number v-model="filters.capacity" :min="1" :max="100" controls-position="right" />
-            </el-form-item>
-          </el-col>
-          <el-col :xs="24" :md="8">
-            <el-form-item label="设备需求">
-              <el-select
-                v-model="filters.requiredEquipment"
-                multiple
-                collapse-tags
-                collapse-tags-tooltip
-                placeholder="可多选"
-                style="width: 100%"
-              >
-                <el-option
-                  v-for="item in equipmentOptions"
-                  :key="item.value"
-                  :label="item.label"
-                  :value="item.value"
-                />
-              </el-select>
-            </el-form-item>
-          </el-col>
-        </el-row>
+      <el-form label-position="top" class="filter-form">
+        <div class="filter-grid">
+          <el-form-item label="关键词">
+            <el-input v-model="filters.keyword" placeholder="如：会议室、行政楼、图书馆" clearable />
+          </el-form-item>
 
-        <el-row :gutter="16">
-          <el-col :xs="24" :md="16">
-            <el-form-item label="预约时间">
-              <el-date-picker
-                v-model="filters.timeRange"
-                type="datetimerange"
-                range-separator="至"
-                start-placeholder="开始时间"
-                end-placeholder="结束时间"
-                value-format="YYYY-MM-DDTHH:mm:ss"
-                style="width: 100%"
+          <el-form-item label="参会人数">
+            <el-input-number v-model="filters.capacity" :min="1" :max="100" controls-position="right" />
+          </el-form-item>
+
+          <el-form-item label="设备需求">
+            <el-select
+              v-model="filters.requiredEquipment"
+              multiple
+              collapse-tags
+              collapse-tags-tooltip
+              placeholder="可多选"
+            >
+              <el-option
+                v-for="item in equipmentOptions"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
               />
-            </el-form-item>
-          </el-col>
-          <el-col :xs="24" :md="8">
-            <el-form-item label="操作">
-              <el-space wrap>
-                <el-button type="primary" :loading="recommendLoading" @click="loadRecommendations">生成推荐</el-button>
-                <el-button :loading="loading" @click="loadRooms">刷新清单</el-button>
-                <el-button @click="resetAll">重置</el-button>
-              </el-space>
-            </el-form-item>
-          </el-col>
-        </el-row>
+            </el-select>
+          </el-form-item>
+
+          <el-form-item label="开始日期">
+            <el-date-picker
+              v-model="filters.startDate"
+              type="date"
+              placeholder="请选择日期"
+              value-format="YYYY-MM-DD"
+              :disabled-date="disabledBookingDate"
+            />
+          </el-form-item>
+
+          <el-form-item label="开始时间">
+            <el-time-select
+              v-model="filters.startClock"
+              placeholder="请选择时间"
+              start="08:00"
+              step="00:30"
+              end="17:30"
+              :min-time="minSelectableTime"
+            />
+          </el-form-item>
+
+          <el-form-item label="预约时长">
+            <el-select v-model="filters.durationMinutes">
+              <el-option
+                v-for="item in durationOptions"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
+          </el-form-item>
+        </div>
+
+        <div class="filter-actions">
+          <el-button type="primary" :loading="recommendLoading" @click="loadRecommendations">生成推荐</el-button>
+          <el-button :loading="loading" @click="loadRooms">刷新清单</el-button>
+          <el-button @click="resetAll">重置</el-button>
+        </div>
       </el-form>
     </el-card>
 
-    <el-card shadow="never" class="recommend-card">
+    <el-card shadow="never">
       <template #header>
-        <div class="table-head">
-          <span>智能推荐结果</span>
-          <el-space>
-            <el-tag type="success">结果数 {{ recommendations.length }}</el-tag>
-            <el-tag type="info">三因素综合评分</el-tag>
-          </el-space>
+        <div class="toolbar-line toolbar-line--wrap">
+          <div>
+            <h2 class="section-heading section-title">智能推荐结果</h2>
+            <p class="card-subtitle">推荐结果会优先展示更适合当前需求的房间。</p>
+          </div>
+          <div class="info-chip"><strong>结果数</strong> {{ recommendations.length }}</div>
         </div>
       </template>
 
@@ -96,12 +106,7 @@
       />
 
       <div v-else class="recommend-grid">
-        <el-card
-          v-for="item in recommendations"
-          :key="item.roomId"
-          shadow="hover"
-          class="recommend-item"
-        >
+        <article v-for="item in recommendations" :key="item.roomId" class="recommend-item">
           <div class="recommend-head">
             <div>
               <div class="recommend-title">{{ item.roomName }}</div>
@@ -112,74 +117,47 @@
 
           <div class="score-grid">
             <div class="score-box">
-              <span>容量匹配</span>
+              <span>容量</span>
               <strong>{{ item.capacityScore }}</strong>
             </div>
             <div class="score-box">
-              <span>时间匹配</span>
+              <span>时间</span>
               <strong>{{ item.timeScore }}</strong>
             </div>
             <div class="score-box">
-              <span>设备匹配</span>
+              <span>设备</span>
               <strong>{{ item.equipmentScore }}</strong>
             </div>
           </div>
 
-          <div class="recommend-section">
-            <div class="recommend-label">推荐理由</div>
-            <p class="recommend-reason">{{ item.recommendationReason }}</p>
-          </div>
-
-          <div class="recommend-section">
-            <div class="recommend-label">推荐时段</div>
-            <p class="recommend-time">
-              {{ formatRecommendedTime(item) }}
-            </p>
-          </div>
-
-          <div class="recommend-section">
-            <div class="recommend-label">设备情况</div>
-            <el-space wrap>
-              <el-tag
-                v-for="equipment in item.roomEquipment"
-                :key="`${item.roomId}-${equipment}`"
-                :type="item.matchedEquipment?.includes(equipment) ? 'success' : 'info'"
-              >
-                {{ equipment }}
-              </el-tag>
-              <el-tag v-if="!item.roomEquipment?.length" type="info">暂无设备数据</el-tag>
-            </el-space>
-          </div>
+          <p class="recommend-reason">{{ item.recommendationReason }}</p>
+          <p class="recommend-time">{{ formatRecommendedTime(item) }}</p>
 
           <div class="recommend-actions">
-            <el-button link type="primary" @click="goDetail(item.roomId)">查看详情</el-button>
-            <el-button link @click="goReserve(item.roomId, item.recommendedTimeSlotId)">按推荐预约</el-button>
+            <el-button type="primary" plain @click="goDetail(item.roomId)">查看详情</el-button>
+            <el-button type="primary" @click="goReserve(item)">按推荐预约</el-button>
           </div>
-        </el-card>
+        </article>
       </div>
     </el-card>
 
-    <el-card shadow="never" class="table-card">
+    <el-card shadow="never">
       <template #header>
-        <div class="table-head">
-          <span>基础会议室清单</span>
-          <el-space>
-            <el-tag type="info">总数 {{ rooms.length }}</el-tag>
-            <el-tag type="success">可用 {{ availableCount }}</el-tag>
-            <el-tag type="warning">最小容量 {{ filters.capacity || 1 }}</el-tag>
-          </el-space>
+        <div class="toolbar-line toolbar-line--wrap">
+          <div>
+            <h2 class="section-heading section-title">会议室清单</h2>
+            <p class="card-subtitle">这里展示全部基础会议室数据，方便你做全量浏览。</p>
+          </div>
+          <div class="chip-list">
+            <div class="info-chip"><strong>总数</strong> {{ rooms.length }}</div>
+            <div class="info-chip"><strong>可用</strong> {{ availableCount }}</div>
+          </div>
         </div>
       </template>
 
-      <el-form :inline="true" class="quick-form">
-        <el-form-item label="快速筛选">
-          <span class="quick-text">列表按最小容量展示，推荐结果以评分排序。</span>
-        </el-form-item>
-      </el-form>
-
-      <el-table v-loading="loading" :data="rooms" border style="width: 100%">
+      <el-table v-loading="loading" :data="rooms" border>
         <el-table-column prop="id" label="ID" width="80" />
-        <el-table-column prop="name" label="名称" min-width="200" />
+        <el-table-column prop="name" label="名称" min-width="180" />
         <el-table-column prop="capacity" label="容量" width="100" />
         <el-table-column prop="location" label="位置" min-width="220" />
         <el-table-column label="状态" width="130">
@@ -191,10 +169,10 @@
         </el-table-column>
         <el-table-column label="操作" width="180">
           <template #default="{ row }">
-            <el-space>
+            <div class="table-actions">
               <el-button link type="primary" @click="goDetail(row.id)">详情</el-button>
               <el-button link @click="goReserve(row.id)">预约</el-button>
-            </el-space>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -221,7 +199,9 @@ const filters = reactive({
   keyword: '',
   capacity: 10,
   requiredEquipment: [],
-  timeRange: []
+  startDate: '',
+  startClock: '',
+  durationMinutes: 30
 })
 
 const equipmentOptions = [
@@ -234,8 +214,89 @@ const equipmentOptions = [
   { label: '会议电话', value: '会议电话' }
 ]
 
+const durationOptions = [
+  { label: '30 分钟', value: 30 },
+  { label: '1 小时', value: 60 },
+  { label: '1 小时 30 分钟', value: 90 },
+  { label: '2 小时', value: 120 },
+  { label: '2 小时 30 分钟', value: 150 },
+  { label: '3 小时', value: 180 }
+]
+
 const availableCount = computed(() => rooms.value.filter((room) => room.status === 'AVAILABLE').length)
 const showRecommendationEmpty = computed(() => hasRecommendationSearched.value && !recommendations.value.length)
+
+const pad = (value) => String(value).padStart(2, '0')
+
+const formatDateTimeString = (date) => {
+  const year = date.getFullYear()
+  const month = pad(date.getMonth() + 1)
+  const day = pad(date.getDate())
+  const hour = pad(date.getHours())
+  const minute = pad(date.getMinutes())
+  const second = pad(date.getSeconds())
+  return `${year}-${month}-${day}T${hour}:${minute}:${second}`
+}
+
+const disabledBookingDate = (date) => {
+  const todayStart = new Date()
+  todayStart.setHours(0, 0, 0, 0)
+
+  const latestDate = new Date()
+  latestDate.setHours(23, 59, 59, 999)
+  latestDate.setDate(latestDate.getDate() + 3)
+
+  return date.getTime() < todayStart.getTime() || date.getTime() > latestDate.getTime()
+}
+
+const buildStartDateTime = () => {
+  if (!filters.startDate || !filters.startClock) {
+    return ''
+  }
+
+  return `${filters.startDate}T${filters.startClock}:00`
+}
+
+const addMinutes = (dateTimeString, minutes) => {
+  const date = new Date(dateTimeString)
+  date.setMinutes(date.getMinutes() + minutes)
+  return formatDateTimeString(date)
+}
+
+const isPastStartTime = (dateTimeString = buildStartDateTime()) => {
+  if (!dateTimeString) {
+    return false
+  }
+
+  return new Date(dateTimeString).getTime() < Date.now()
+}
+
+const getCurrentTimeString = () => {
+  const now = new Date()
+  return `${pad(now.getHours())}:${pad(now.getMinutes())}`
+}
+
+const minSelectableTime = computed(() => {
+  if (!filters.startDate) {
+    return '08:00'
+  }
+
+  const today = new Date()
+  const todayString = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`
+  if (filters.startDate !== todayString) {
+    return '08:00'
+  }
+
+  const currentTime = getCurrentTimeString()
+  if (currentTime > '17:30') {
+    return '23:30'
+  }
+  if (currentTime < '08:00') {
+    return '08:00'
+  }
+
+  return currentTime
+})
 
 const loadRooms = async () => {
   loading.value = true
@@ -249,15 +310,24 @@ const loadRooms = async () => {
   }
 }
 
-const buildRecommendationPayload = () => ({
-  keyword: filters.keyword || undefined,
-  capacity: filters.capacity || undefined,
-  startTime: filters.timeRange?.[0] || undefined,
-  endTime: filters.timeRange?.[1] || undefined,
-  requiredEquipment: filters.requiredEquipment?.length ? filters.requiredEquipment : undefined
-})
+const buildRecommendationPayload = () => {
+  const startTime = buildStartDateTime()
+  return {
+    keyword: filters.keyword || undefined,
+    capacity: filters.capacity || undefined,
+    startTime: startTime || undefined,
+    endTime: startTime ? addMinutes(startTime, filters.durationMinutes) : undefined,
+    requiredEquipment: filters.requiredEquipment?.length ? filters.requiredEquipment : undefined
+  }
+}
 
 const loadRecommendations = async () => {
+  const startTime = buildStartDateTime()
+  if (isPastStartTime(startTime)) {
+    ElMessage.warning('开始时间不能早于当前时间')
+    return
+  }
+
   recommendLoading.value = true
   hasRecommendationSearched.value = true
   try {
@@ -277,7 +347,9 @@ const resetAll = () => {
   filters.keyword = ''
   filters.capacity = 10
   filters.requiredEquipment = []
-  filters.timeRange = []
+  filters.startDate = ''
+  filters.startClock = ''
+  filters.durationMinutes = 30
   recommendations.value = []
   hasRecommendationSearched.value = false
   loadRooms()
@@ -287,11 +359,49 @@ const goDetail = (id) => {
   router.push(`/rooms/${id}`)
 }
 
-const goReserve = (roomId, timeSlotId) => {
-  const query = { roomId }
+const calculateDurationMinutes = (startTime, endTime) => {
+  if (!startTime || !endTime) {
+    return undefined
+  }
+
+  const durationMinutes = Math.round((new Date(endTime).getTime() - new Date(startTime).getTime()) / 60000)
+  return durationMinutes > 0 ? durationMinutes : undefined
+}
+
+const goReserve = (target, timeSlotId) => {
+  if (typeof target === 'object' && target !== null && 'roomId' in target) {
+    const query = { roomId: target.roomId }
+    const durationMinutes = calculateDurationMinutes(target.recommendedStartTime, target.recommendedEndTime)
+
+    if (target.recommendedTimeSlotId) {
+      query.timeSlotId = target.recommendedTimeSlotId
+    }
+    if (target.recommendedStartTime) {
+      query.startTime = target.recommendedStartTime
+    }
+    if (target.recommendedEndTime) {
+      query.endTime = target.recommendedEndTime
+    }
+    if (durationMinutes) {
+      query.durationMinutes = durationMinutes
+    }
+
+    router.push({ path: '/reservation', query })
+    return
+  }
+
+  const query = { roomId: target }
   if (timeSlotId) {
     query.timeSlotId = timeSlotId
   }
+
+  const startTime = buildStartDateTime()
+  if (startTime && !isPastStartTime(startTime)) {
+    query.startTime = startTime
+    query.durationMinutes = filters.durationMinutes
+    query.endTime = addMinutes(startTime, filters.durationMinutes)
+  }
+
   router.push({ path: '/reservation', query })
 }
 
@@ -299,6 +409,7 @@ const formatRecommendedTime = (item) => {
   if (!item.recommendedStartTime || !item.recommendedEndTime) {
     return '暂无可推荐时段'
   }
+
   return `${item.recommendedStartTime.replace('T', ' ')} 至 ${item.recommendedEndTime.replace('T', ' ')}`
 }
 
@@ -306,125 +417,110 @@ onMounted(loadRooms)
 </script>
 
 <style scoped>
-.intro-card {
-  margin-bottom: 14px;
-  padding: 18px 20px;
-  border-radius: 16px;
-  border: 1px solid rgba(37, 93, 147, 0.15);
-  background: rgba(255, 255, 255, 0.72);
+.compact-hero {
+  padding-top: 28px;
+  padding-bottom: 28px;
 }
 
-.filter-card {
-  margin-bottom: 14px;
+.section-title {
+  font-size: clamp(1.35rem, 1.1rem + 0.5vw, 1.8rem);
 }
 
-.recommend-card {
-  margin-bottom: 14px;
+.filter-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 16px;
 }
 
-.filter-form,
-.quick-form {
-  margin-bottom: -18px;
-}
-
-.table-head {
+.filter-actions,
+.recommend-actions,
+.table-actions {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 16px;
-  font-weight: 600;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .recommend-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 14px;
+  gap: 16px;
 }
 
 .recommend-item {
-  border-radius: 18px;
+  padding: 20px;
+  border-radius: 20px;
+  border: 1px solid rgba(24, 81, 137, 0.08);
+  background: rgba(248, 251, 255, 0.9);
 }
 
 .recommend-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: 16px;
   margin-bottom: 16px;
 }
 
 .recommend-title {
-  font-size: 18px;
-  font-weight: 700;
-  color: #223046;
+  font-size: 1.12rem;
+  font-weight: 800;
+}
+
+.recommend-meta,
+.recommend-reason,
+.recommend-time {
+  color: var(--text-sub);
+  line-height: 1.8;
 }
 
 .recommend-meta {
   margin-top: 6px;
-  color: #6a7e92;
-  font-size: 13px;
+}
+
+.recommend-reason,
+.recommend-time {
+  margin: 0 0 12px;
 }
 
 .score-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
   margin-bottom: 16px;
 }
 
 .score-box {
-  padding: 12px 10px;
-  border-radius: 14px;
-  background: rgba(242, 247, 252, 0.95);
+  padding: 12px;
+  border-radius: 16px;
+  background: rgba(241, 246, 252, 0.92);
   text-align: center;
 }
 
 .score-box span {
   display: block;
   margin-bottom: 6px;
-  color: #72859b;
-  font-size: 12px;
+  color: var(--text-sub);
+  font-size: 0.84rem;
 }
 
 .score-box strong {
-  font-size: 22px;
-  color: #24588d;
+  font-size: 1.5rem;
+  color: var(--text-main);
 }
 
-.recommend-section {
-  margin-bottom: 14px;
-}
-
-.recommend-label {
-  margin-bottom: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: #5a6d82;
-}
-
-.recommend-reason,
-.recommend-time,
-.quick-text {
-  margin: 0;
-  color: #5d6f83;
-  line-height: 1.7;
-}
-
-.recommend-actions {
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
+@media (max-width: 1024px) {
+  .filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 768px) {
-  .table-head {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
+  .filter-grid,
   .score-grid {
     grid-template-columns: 1fr;
+  }
+
+  .recommend-head {
+    flex-direction: column;
   }
 }
 </style>

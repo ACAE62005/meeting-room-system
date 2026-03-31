@@ -10,6 +10,8 @@ import com.example.meetingroom.mapper.EquipmentMapper;
 import com.example.meetingroom.mapper.MeetingRoomMapper;
 import com.example.meetingroom.mapper.TimeSlotMapper;
 import com.example.meetingroom.service.MeetingRoomService;
+import com.example.meetingroom.service.TimeSlotRollingService;
+import com.example.meetingroom.util.BookingWindowUtils;
 import com.example.meetingroom.util.EquipmentNameUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -30,10 +32,12 @@ import java.util.stream.Collectors;
 public class MeetingRoomServiceImpl implements MeetingRoomService {
 
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+    private static final int FULL_MATCH_BONUS = 10;
 
     private final MeetingRoomMapper meetingRoomMapper;
     private final EquipmentMapper equipmentMapper;
     private final TimeSlotMapper timeSlotMapper;
+    private final TimeSlotRollingService timeSlotRollingService;
 
     @Override
     public MeetingRoom getRoomDetail(Long roomId) {
@@ -52,6 +56,8 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
     @Override
     public List<RoomRecommendationDTO> recommendRooms(RoomSearchDTO query) {
         RoomSearchDTO safeQuery = query == null ? new RoomSearchDTO() : query;
+        BookingWindowUtils.validateAvailabilityRange(safeQuery.getStartTime(), safeQuery.getEndTime());
+
         LambdaQueryWrapper<MeetingRoom> roomWrapper = new LambdaQueryWrapper<>();
         roomWrapper.eq(MeetingRoom::getStatus, "AVAILABLE")
                 .ge(safeQuery.getCapacity() != null, MeetingRoom::getCapacity, safeQuery.getCapacity())
@@ -63,8 +69,15 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
             return List.of();
         }
 
+        timeSlotRollingService.ensureUpcomingSlots(candidates.stream().map(MeetingRoom::getId).toList());
         Map<Long, List<String>> roomEquipmentMap = buildRoomEquipmentMap(candidates);
-        Map<Long, List<TimeSlot>> roomFreeSlotMap = buildRoomFreeSlotMap(candidates);
+        Map<Long, List<TimeSlot>> roomFreeSlotMap = buildRoomFreeSlotMap(candidates, safeQuery.getStartTime(), safeQuery.getEndTime());
+        candidates = candidates.stream()
+                .filter(room -> !roomFreeSlotMap.getOrDefault(room.getId(), List.of()).isEmpty())
+                .toList();
+        if (candidates.isEmpty()) {
+            return List.of();
+        }
         List<String> requiredEquipment = normalizeEquipmentList(safeQuery.getRequiredEquipment());
         Set<String> requiredEquipmentSet = normalizeEquipmentSet(requiredEquipment);
 
@@ -76,10 +89,12 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
                         requiredEquipmentSet,
                         roomEquipmentMap.getOrDefault(room.getId(), List.of()),
                         roomFreeSlotMap.getOrDefault(room.getId(), List.of())))
-                .sorted(Comparator.comparingInt(RoomRecommendationDTO::getTotalScore)
+                .sorted(Comparator.comparing(RoomRecommendationDTO::getFullConditionMatched)
+                        .reversed()
+                        .thenComparing(Comparator.comparingInt(RoomRecommendationDTO::getTotalScore)
                         .reversed()
                         .thenComparing(RoomRecommendationDTO::getRecommendedStartTime,
-                                Comparator.nullsLast(Comparator.naturalOrder())))
+                                Comparator.nullsLast(Comparator.naturalOrder()))))
                 .limit(3)
                 .toList();
     }
@@ -91,13 +106,19 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
                                                       List<String> roomEquipment,
                                                       List<TimeSlot> freeSlots) {
         Set<String> normalizedRoomEquipment = normalizeEquipmentSet(roomEquipment);
+        int requestedDurationMinutes = getRequestedDurationMinutes(query);
         int capacityScore = calculateCapacityScore(query.getCapacity(), room.getCapacity());
-        int timeScore = calculateTimeScore(query.getStartTime(), query.getEndTime(), freeSlots);
+        int timeScore = calculateTimeScore(query.getStartTime(), query.getEndTime(), freeSlots, requestedDurationMinutes);
         int equipmentScore = calculateEquipmentScore(requiredEquipmentSet, normalizedRoomEquipment);
-        TimeSlot bestSlot = findBestSlot(query.getStartTime(), query.getEndTime(), freeSlots);
+        TimeSlot bestSlot = findBestSlot(query.getStartTime(), query.getEndTime(), freeSlots, requestedDurationMinutes);
         List<String> matchedEquipment = requiredEquipment.stream()
                 .filter(item -> normalizedRoomEquipment.contains(EquipmentNameUtils.toCanonicalKey(item)))
                 .toList();
+        boolean fullConditionMatched = isCapacityMatched(query.getCapacity(), room.getCapacity())
+                && bestSlot != null
+                && isEquipmentMatched(requiredEquipmentSet, matchedEquipment);
+        int bonusScore = fullConditionMatched ? FULL_MATCH_BONUS : 0;
+        int totalScore = capacityScore + timeScore + equipmentScore + bonusScore;
 
         RoomRecommendationDTO recommendation = new RoomRecommendationDTO();
         recommendation.setRoomId(room.getId());
@@ -108,17 +129,19 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
         recommendation.setCapacityScore(capacityScore);
         recommendation.setTimeScore(timeScore);
         recommendation.setEquipmentScore(equipmentScore);
-        recommendation.setTotalScore(capacityScore + timeScore + equipmentScore);
+        recommendation.setBonusScore(bonusScore);
+        recommendation.setTotalScore(totalScore);
         recommendation.setAvailableSlotCount(freeSlots.size());
         recommendation.setMatchedEquipmentCount(matchedEquipment.size());
         recommendation.setRequiredEquipmentCount(requiredEquipment.size());
+        recommendation.setFullConditionMatched(fullConditionMatched);
         recommendation.setMatchedEquipment(matchedEquipment);
         recommendation.setRoomEquipment(roomEquipment);
 
         if (bestSlot != null) {
             recommendation.setRecommendedTimeSlotId(bestSlot.getId());
             recommendation.setRecommendedStartTime(bestSlot.getStartTime());
-            recommendation.setRecommendedEndTime(bestSlot.getEndTime());
+            recommendation.setRecommendedEndTime(bestSlot.getStartTime().plusMinutes(requestedDurationMinutes));
         }
 
         recommendation.setRecommendationReason(buildRecommendationReason(
@@ -126,7 +149,9 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
                 query,
                 requiredEquipment,
                 matchedEquipment,
-                bestSlot));
+                bestSlot,
+                requestedDurationMinutes,
+                fullConditionMatched));
         return recommendation;
     }
 
@@ -141,18 +166,26 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
         return Math.max(0, 40 + diff * 4);
     }
 
-    private int calculateTimeScore(LocalDateTime requestStart, LocalDateTime requestEnd, List<TimeSlot> freeSlots) {
+    private int calculateTimeScore(LocalDateTime requestStart,
+                                   LocalDateTime requestEnd,
+                                   List<TimeSlot> freeSlots,
+                                   int requestedDurationMinutes) {
         if (freeSlots.isEmpty()) {
+            return 0;
+        }
+        TimeSlot bestSlot = findBestSlot(requestStart, requestEnd, freeSlots, requestedDurationMinutes);
+        if (bestSlot == null) {
             return 0;
         }
         if (requestStart == null || requestEnd == null) {
             return 40;
         }
 
-        long minGapMinutes = freeSlots.stream()
-                .mapToLong(slot -> calculateSlotGapMinutes(requestStart, requestEnd, slot))
-                .min()
-                .orElse(Long.MAX_VALUE);
+        long minGapMinutes = calculateSlotGapMinutes(
+                requestStart,
+                requestEnd,
+                bestSlot.getStartTime(),
+                bestSlot.getStartTime().plusMinutes(requestedDurationMinutes));
 
         if (minGapMinutes == Long.MAX_VALUE) {
             return 0;
@@ -161,9 +194,16 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
         return Math.max(0, 40 - (int) (minGapMinutes / 15));
     }
 
-    private long calculateSlotGapMinutes(LocalDateTime requestStart, LocalDateTime requestEnd, TimeSlot slot) {
-        LocalDateTime slotStart = slot.getStartTime();
-        LocalDateTime slotEnd = slot.getEndTime();
+    private long calculateSlotGapMinutes(LocalDateTime requestStart,
+                                         LocalDateTime requestEnd,
+                                         TimeSlot slot) {
+        return calculateSlotGapMinutes(requestStart, requestEnd, slot.getStartTime(), slot.getEndTime());
+    }
+
+    private long calculateSlotGapMinutes(LocalDateTime requestStart,
+                                         LocalDateTime requestEnd,
+                                         LocalDateTime slotStart,
+                                         LocalDateTime slotEnd) {
         if (slotStart == null || slotEnd == null) {
             return Long.MAX_VALUE;
         }
@@ -184,6 +224,14 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
         return (int) Math.round((matchedCount * 20.0) / requiredEquipment.size());
     }
 
+    private boolean isCapacityMatched(Integer requiredCapacity, Integer roomCapacity) {
+        return requiredCapacity == null || requiredCapacity <= 0 || (roomCapacity != null && roomCapacity >= requiredCapacity);
+    }
+
+    private boolean isEquipmentMatched(Set<String> requiredEquipment, List<String> matchedEquipment) {
+        return requiredEquipment.isEmpty() || matchedEquipment.size() >= requiredEquipment.size();
+    }
+
     private Map<Long, List<String>> buildRoomEquipmentMap(List<MeetingRoom> rooms) {
         List<Long> roomIds = rooms.stream().map(MeetingRoom::getId).toList();
         LambdaQueryWrapper<Equipment> equipmentWrapper = new LambdaQueryWrapper<>();
@@ -202,11 +250,17 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
         return result;
     }
 
-    private Map<Long, List<TimeSlot>> buildRoomFreeSlotMap(List<MeetingRoom> rooms) {
+    private Map<Long, List<TimeSlot>> buildRoomFreeSlotMap(List<MeetingRoom> rooms,
+                                                           LocalDateTime requestedStartTime,
+                                                           LocalDateTime requestedEndTime) {
         List<Long> roomIds = rooms.stream().map(MeetingRoom::getId).toList();
+        LocalDateTime normalizedStartTime = BookingWindowUtils.normalizeQueryStart(requestedStartTime);
+        LocalDateTime normalizedEndTime = BookingWindowUtils.normalizeQueryEnd(requestedEndTime);
         LambdaQueryWrapper<TimeSlot> timeSlotWrapper = new LambdaQueryWrapper<>();
         timeSlotWrapper.in(TimeSlot::getRoomId, roomIds)
-                .eq(TimeSlot::getStatus, "FREE");
+                .eq(TimeSlot::getStatus, "FREE")
+                .ge(TimeSlot::getStartTime, normalizedStartTime)
+                .le(TimeSlot::getEndTime, normalizedEndTime);
         List<TimeSlot> slots = timeSlotMapper.selectList(timeSlotWrapper);
         return slots.stream().collect(Collectors.groupingBy(TimeSlot::getRoomId));
     }
@@ -241,17 +295,28 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
                 || (room.getLocation() != null && room.getLocation().toLowerCase().contains(normalizedKeyword));
     }
 
-    private TimeSlot findBestSlot(LocalDateTime requestStart, LocalDateTime requestEnd, List<TimeSlot> freeSlots) {
+    private TimeSlot findBestSlot(LocalDateTime requestStart,
+                                  LocalDateTime requestEnd,
+                                  List<TimeSlot> freeSlots,
+                                  int requestedDurationMinutes) {
         if (freeSlots == null || freeSlots.isEmpty()) {
             return null;
         }
+        List<TimeSlot> candidateStartSlots = findReservableStartSlots(freeSlots, requestedDurationMinutes);
+        if (candidateStartSlots.isEmpty()) {
+            return null;
+        }
         if (requestStart == null || requestEnd == null) {
-            return freeSlots.stream()
+            return candidateStartSlots.stream()
                     .min(Comparator.comparing(TimeSlot::getStartTime, Comparator.nullsLast(Comparator.naturalOrder())))
                     .orElse(null);
         }
-        return freeSlots.stream()
-                .min(Comparator.comparingLong(slot -> calculateSlotGapMinutes(requestStart, requestEnd, slot)))
+        return candidateStartSlots.stream()
+                .min(Comparator.comparingLong(slot -> calculateSlotGapMinutes(
+                        requestStart,
+                        requestEnd,
+                        slot.getStartTime(),
+                        slot.getStartTime().plusMinutes(requestedDurationMinutes))))
                 .orElse(null);
     }
 
@@ -259,8 +324,14 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
                                              RoomSearchDTO query,
                                              List<String> requiredEquipment,
                                              List<String> matchedEquipment,
-                                             TimeSlot bestSlot) {
+                                             TimeSlot bestSlot,
+                                             int requestedDurationMinutes,
+                                             boolean fullConditionMatched) {
         List<String> reasons = new ArrayList<>();
+
+        if (fullConditionMatched) {
+            reasons.add("已满足容量、时间、设备等全部筛选条件，优先推荐");
+        }
 
         if (query.getCapacity() != null && room.getCapacity() != null) {
             int diff = room.getCapacity() - query.getCapacity();
@@ -277,13 +348,60 @@ public class MeetingRoomServiceImpl implements MeetingRoomService {
             reasons.add("设备匹配 " + matchedEquipment.size() + "/" + requiredEquipment.size() + " 项");
         }
 
-        if (bestSlot != null && bestSlot.getStartTime() != null && bestSlot.getEndTime() != null) {
+        if (bestSlot != null && bestSlot.getStartTime() != null) {
             String prefix = query.getStartTime() != null && query.getEndTime() != null ? "推荐时段接近目标时间" : "当前最近可预约时段";
-            reasons.add(prefix + "：" + TIME_FORMATTER.format(bestSlot.getStartTime()) + " - " + TIME_FORMATTER.format(bestSlot.getEndTime()));
+            LocalDateTime bestEndTime = bestSlot.getStartTime().plusMinutes(requestedDurationMinutes);
+            reasons.add(prefix + "：" + TIME_FORMATTER.format(bestSlot.getStartTime()) + " - " + TIME_FORMATTER.format(bestEndTime));
         } else {
             reasons.add("当前暂无可直接预约时段");
         }
 
         return String.join("；", reasons);
+    }
+
+    private int getRequestedDurationMinutes(RoomSearchDTO query) {
+        if (query == null || query.getStartTime() == null || query.getEndTime() == null) {
+            return BookingWindowUtils.SLOT_MINUTES;
+        }
+        long durationMinutes = Duration.between(query.getStartTime(), query.getEndTime()).toMinutes();
+        if (durationMinutes <= 0) {
+            return BookingWindowUtils.SLOT_MINUTES;
+        }
+        long normalizedMinutes = ((durationMinutes + BookingWindowUtils.SLOT_MINUTES - 1) / BookingWindowUtils.SLOT_MINUTES)
+                * BookingWindowUtils.SLOT_MINUTES;
+        return (int) normalizedMinutes;
+    }
+
+    private List<TimeSlot> findReservableStartSlots(List<TimeSlot> freeSlots, int requestedDurationMinutes) {
+        if (freeSlots == null || freeSlots.isEmpty()) {
+            return List.of();
+        }
+
+        Map<LocalDateTime, TimeSlot> slotMap = freeSlots.stream()
+                .filter(slot -> slot.getStartTime() != null && slot.getEndTime() != null)
+                .collect(Collectors.toMap(TimeSlot::getStartTime, slot -> slot, (left, right) -> left));
+
+        int requiredSlotCount = Math.max(1, requestedDurationMinutes / BookingWindowUtils.SLOT_MINUTES);
+        return freeSlots.stream()
+                .filter(slot -> hasContinuousSlots(slotMap, slot.getStartTime(), requiredSlotCount))
+                .sorted(Comparator.comparing(TimeSlot::getStartTime))
+                .toList();
+    }
+
+    private boolean hasContinuousSlots(Map<LocalDateTime, TimeSlot> slotMap,
+                                       LocalDateTime startTime,
+                                       int requiredSlotCount) {
+        LocalDateTime cursor = startTime;
+        for (int i = 0; i < requiredSlotCount; i++) {
+            TimeSlot slot = slotMap.get(cursor);
+            if (slot == null || slot.getEndTime() == null) {
+                return false;
+            }
+            if (!slot.getEndTime().equals(cursor.plusMinutes(BookingWindowUtils.SLOT_MINUTES))) {
+                return false;
+            }
+            cursor = slot.getEndTime();
+        }
+        return true;
     }
 }

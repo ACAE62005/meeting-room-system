@@ -20,6 +20,8 @@ public class Reservation {
 
     private Long timeSlotId;
 
+    private Integer durationMinutes;
+
     private LocalDateTime createTime;
 
     private String status;

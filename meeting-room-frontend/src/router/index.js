@@ -1,9 +1,10 @@
-﻿import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHashHistory } from 'vue-router'
 import Home from '../views/Home.vue'
 import LoginPage from '../views/LoginPage.vue'
 import MeetingRoomList from '../views/MeetingRoomList.vue'
 import MeetingRoomDetail from '../views/MeetingRoomDetail.vue'
 import ReservationPage from '../views/ReservationPage.vue'
+import MyReservationsPage from '../views/MyReservationsPage.vue'
 import AdminDashboard from '../views/AdminDashboard.vue'
 import RoomManagement from '../views/RoomManagement.vue'
 import EquipmentManagement from '../views/EquipmentManagement.vue'
@@ -15,6 +16,7 @@ const routes = [
   { path: '/rooms', name: 'MeetingRoomList', component: MeetingRoomList },
   { path: '/rooms/:id', name: 'MeetingRoomDetail', component: MeetingRoomDetail, props: true },
   { path: '/reservation', name: 'ReservationPage', component: ReservationPage, meta: { requiresAuth: true } },
+  { path: '/my-reservations', name: 'MyReservationsPage', component: MyReservationsPage, meta: { requiresAuth: true } },
   {
     path: '/admin',
     component: AdminDashboard,
@@ -28,7 +30,7 @@ const routes = [
 ]
 
 const router = createRouter({
-  history: createWebHistory(),
+  history: createWebHashHistory(),
   routes
 })
 

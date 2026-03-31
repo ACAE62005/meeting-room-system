@@ -1,0 +1,12 @@
+.git
+.vscode
+.codex-temp
+
+meeting-room-frontend/node_modules
+meeting-room-frontend/dist
+meeting-room-backend/target
+meeting-room-backend/data
+
+*.log
+*.err.log
+*.out.log

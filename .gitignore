@@ -4,13 +4,20 @@ node_modules/
 # build
 dist/
 target/
+meeting-room-backend/src/main/resources/static/
 
 # logs
 *.log
+*.err.log
+*.out.log
+
+# data
+meeting-room-backend/data/
 
 # system
 .DS_Store
 Thumbs.db
+.codex-temp/
 
 # env
 .env

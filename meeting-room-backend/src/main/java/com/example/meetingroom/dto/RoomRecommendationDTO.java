@@ -26,11 +26,15 @@ public class RoomRecommendationDTO {
 
     private Integer equipmentScore;
 
+    private Integer bonusScore;
+
     private Integer availableSlotCount;
 
     private Integer matchedEquipmentCount;
 
     private Integer requiredEquipmentCount;
+
+    private Boolean fullConditionMatched;
 
     private List<String> matchedEquipment;
 
